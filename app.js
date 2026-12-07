@@ -438,7 +438,20 @@ function temperatureGridPoints(grid) {
 function temperatureStatus() {
   const grid = state.temperatureGrid;
   if (!grid) return t('layer.tempUnavailable');
-  return t('layer.tempField', { time: fmtTime(grid.observedAt), min: Number(grid.min).toFixed(1), max: Number(grid.max).toFixed(1) });
+  const details = temperatureDetails(grid);
+  return t('layer.tempField', { ...details, min: Number(grid.min).toFixed(1), max: Number(grid.max).toFixed(1) });
+}
+function temperatureDetails(grid) {
+  const fallback = grid.quality === 'fallback' || grid.model === 'gfs_seamless';
+  const format = new Intl.NumberFormat(window.i18n.locale(), { maximumFractionDigits: 2 });
+  const step = Number.isFinite(grid.step) ? format.format(grid.step) + '°' : '—';
+  const native = Number.isFinite(grid.nativeResolution) ? format.format(grid.nativeResolution) + '°' : null;
+  return {
+    source: grid.source || 'NOAA GFS',
+    resolution: native && native !== step ? t('temperature.resolutions', { native, step }) : t('temperature.grid', { step }),
+    time: fmtTime(grid.observedAt, true),
+    mode: fallback ? t('temperature.fallback') : t('temperature.primary')
+  };
 }
 function interpolateTemperatureColor(value, alpha = 158) {
   if (!Number.isFinite(value)) return [0, 0, 0, 0];
@@ -515,7 +528,14 @@ function updateTemperaturePresentation() {
   const active = Boolean(state.showTemperature && state.temperatureGrid), mapActive = Boolean(map && state.view === 'map' && active);
   if (mapActive && !map.hasLayer(temperatureLayer)) temperatureLayer.addTo(map); else if (!mapActive && temperatureLayer && map.hasLayer(temperatureLayer)) temperatureLayer.remove();
   if (mapActive) temperatureLayer.redraw();
-  const legend = $('#temperature-legend'); if (legend) legend.hidden = !active;
+  const legend = $('#temperature-legend');
+  if (legend) {
+    legend.hidden = !active;
+    if (active) {
+      const title = legend.querySelector('[data-i18n="temperature.legend"]');
+      if (title) title.textContent = t('temperature.legendDetail', temperatureDetails(state.temperatureGrid));
+    }
+  }
   const readout = $('#temperature-readout'); if (readout && !mapActive) readout.hidden = true;
   updateGlobeTexture();
 }
