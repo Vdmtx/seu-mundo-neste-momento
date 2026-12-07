@@ -59,7 +59,7 @@ async function validateHtml() {
   htmlIds(methodology, 'metodologia.html');
   const requiredIds = [
     'map', 'globe', 'view-button', 'category-list', 'event-feed', 'source-list', 'language-select',
-    'temperature-toggle', 'aurora-toggle', 'air-toggle', 'regions-toggle', 'conflicts-toggle',
+    'temperature-toggle', 'temperature-only-button', 'aurora-toggle', 'air-toggle', 'regions-toggle', 'conflicts-toggle',
     'daylight-toggle', 'satellite-toggle', 'iss-toggle', 'my-world-dialog', 'event-dialog',
     'analytics-consent'
   ];
