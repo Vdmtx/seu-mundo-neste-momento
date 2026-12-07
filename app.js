@@ -14,7 +14,7 @@ const CARTO_BASEMAP_KEY = 'cb1_25k6_1_cf2c5e6bbca5260db3c5d1ac';
 const NEWS_MAX_AGE = 24 * 60 * 60 * 1000;
 const state = {
   events: [], sources: new Map(), iss: null, issTrail: [], space: null, temperature: [], temperatureGrid: null, aurora: [], airQuality: [], news: [], conflictNews: [], admin1: [], newsRegions: [], conflictRegions: [],
-  selected: null, selectedRegion: null, category: 'all', priority: false, showTemperature: true, showAurora: false,
+  selected: null, selectedRegion: null, category: 'all', priority: false, showTemperature: true, showAurora: false, temperatureOnly: false,
   showAir: true, showIss: false, showRegions: false, showConflicts: true, showDaylight: true, showSatellite: true,
   view: 'map', updatedAt: null, snapshot: null, notificationsReady: false, newsQuery: null, selectedConflict: null, expandedGlobeCluster: null,
   myWorld: readMyWorld(), myWorldActive: false, detailRegion: null
@@ -196,8 +196,21 @@ async function loadSpace() {
   $('#aurora-status').textContent = state.showAurora ? t('layer.auroraCells', { count: state.aurora.length }) : t('status.auroraOff'); renderGlobeData();
 }
 
+function temperatureVisible() { return state.showTemperature || state.temperatureOnly; }
+
+function setTemperatureOnly(active) {
+  state.temperatureOnly = active;
+  $('#temperature-only-button').setAttribute('aria-pressed', String(active));
+  const toggle = $('#temperature-toggle');
+  toggle.checked = temperatureVisible();
+  toggle.disabled = active;
+  toggleSatellite(state.showSatellite);
+  if (temperatureVisible()) loadTemperature();
+  else { $('#temperature-status').textContent = t('status.temperatureOff'); renderGlobeData(); }
+}
+
 async function loadTemperature() {
-  if (!state.showTemperature) return;
+  if (!temperatureVisible()) return;
   if (!state.temperatureGrid) { $('#temperature-status').textContent = t('layer.tempUnavailable'); renderGlobeData(); return; }
   $('#temperature-status').textContent = temperatureStatus(); renderGlobeData();
 }
@@ -485,7 +498,7 @@ function createTemperatureFieldLayer() {
       L.DomUtil.setPosition(this._canvas, topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y); this._draw(size);
     },
     _draw(size) {
-      if (!state.showTemperature || !state.temperatureGrid) return;
+      if (!temperatureVisible() || !state.temperatureGrid) return;
       const scale = 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
       const field = document.createElement('canvas'); field.width = width; field.height = height; const context = field.getContext('2d'), image = context.createImageData(width, height), temperatures = new Float32Array(width * height), zoom = this._map.getZoom(), origin = this._map.getPixelOrigin();
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -520,12 +533,12 @@ function drawTemperatureContours(context, temperatures, width, height, scale) {
   context.restore();
 }
 function updateTemperatureReadout(latlng) {
-  const readout = $('#temperature-readout'); if (!readout || !state.showTemperature || state.view !== 'map') { if (readout) readout.hidden = true; return; }
+  const readout = $('#temperature-readout'); if (!readout || !temperatureVisible() || state.view !== 'map') { if (readout) readout.hidden = true; return; }
   const value = temperatureAt(latlng.lat, latlng.lng); if (!Number.isFinite(value)) { readout.hidden = true; return; }
   readout.textContent = t('temperature.readout', { value: value.toFixed(1), time: fmtTime(state.temperatureGrid.observedAt) }); readout.hidden = false;
 }
 function updateTemperaturePresentation() {
-  const active = Boolean(state.showTemperature && state.temperatureGrid), mapActive = Boolean(map && state.view === 'map' && active);
+  const active = Boolean(temperatureVisible() && state.temperatureGrid), mapActive = Boolean(map && state.view === 'map' && active);
   if (mapActive && !map.hasLayer(temperatureLayer)) temperatureLayer.addTo(map); else if (!mapActive && temperatureLayer && map.hasLayer(temperatureLayer)) temperatureLayer.remove();
   if (mapActive) temperatureLayer.redraw();
   const legend = $('#temperature-legend');
@@ -566,7 +579,7 @@ function createAuroraFieldLayer() {
     _reset() {
       const size = this._map.getSize(), topLeft = this._map.containerPointToLayerPoint([0, 0]);
       L.DomUtil.setPosition(this._canvas, topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y);
-      if (!state.showAurora || !state.aurora.length) return;
+      if (state.temperatureOnly || !state.showAurora || !state.aurora.length) return;
       const context = this._canvas.getContext('2d'), zoom = this._map.getZoom(), radius = Math.max(9, Math.min(58, 11 * Math.pow(1.55, zoom - 2)));
       context.clearRect(0, 0, size.x, size.y); context.save(); context.globalCompositeOperation = 'screen';
       for (const point of state.aurora) {
@@ -581,13 +594,13 @@ function createAuroraFieldLayer() {
 }
 function updateAuroraPresentation() {
   if (!map || !auroraLayer) return;
-  const active = state.showAurora && state.view === 'map' && state.aurora.length > 0;
+  const active = !state.temperatureOnly && state.showAurora && state.view === 'map' && state.aurora.length > 0;
   if (active && !map.hasLayer(auroraLayer)) auroraLayer.addTo(map); else if (!active && map.hasLayer(auroraLayer)) auroraLayer.remove();
   if (active) auroraLayer.redraw();
 }
 
 function auroraGlobeSurface() {
-  if (!state.showAurora || !state.aurora.length) return [];
+  if (state.temperatureOnly || !state.showAurora || !state.aurora.length) return [];
   const bins = new Map();
   for (const point of state.aurora) {
     const lat = Math.round(point.lat / 4) * 4, lon = Math.floor(normalizeLon(point.lon) / 4) * 4, key = `${lat}:${lon}`;
@@ -605,7 +618,7 @@ function auroraGlobeSurface() {
   });
 }
 
-function globeBaseUrl() { return state.showSatellite ? gibsGlobeUrl(satelliteDate()) : 'assets/earth-night.jpg'; }
+function globeBaseUrl() { return !state.temperatureOnly && state.showSatellite ? gibsGlobeUrl(satelliteDate()) : 'assets/earth-night.jpg'; }
 function loadTextureImage(url) {
   return new Promise((resolve, reject) => { const image = new Image(); image.crossOrigin = 'anonymous'; image.onload = () => resolve(image); image.onerror = reject; image.src = url; });
 }
@@ -648,7 +661,7 @@ function temperatureGlobeUrl() {
 async function updateGlobeTexture() {
   if (!globe) return;
   auroraTextureRequest++;
-  const next = state.showTemperature ? temperatureGlobeUrl() : globeBaseUrl();
+  const next = (temperatureVisible() ? temperatureGlobeUrl() : null) || globeBaseUrl();
   if (next && next !== activeGlobeTexture) { activeGlobeTexture = next; globe.globeImageUrl(next); }
 }
 function airColor(value) { if (value <= 50) return '#55e58d'; if (value <= 100) return '#f0d95f'; if (value <= 150) return '#ff9e44'; if (value <= 200) return '#ff455d'; if (value <= 300) return '#a45cff'; return '#7b1734'; }
@@ -764,13 +777,14 @@ function selectConflictRegion(point) {
 }
 
 function environmentPoints() {
-  if (state.showAir) return state.airQuality.map((point, index) => ({ ...point, id: `air-${index}`, kind: 'air', color: airColor(point.aqi), metric: `AQI ${Math.round(point.aqi)}`, title: t('air.title'), location: `PM2.5 ${point.pm25 == null ? '—' : point.pm25.toFixed(1)} µg/m³` }));
+  if (!state.temperatureOnly && state.showAir) return state.airQuality.map((point, index) => ({ ...point, id: `air-${index}`, kind: 'air', color: airColor(point.aqi), metric: `AQI ${Math.round(point.aqi)}`, title: t('air.title'), location: `PM2.5 ${point.pm25 == null ? '—' : point.pm25.toFixed(1)} µg/m³` }));
   return [];
 }
 
 function renderMapEventMarkers() {
   if (!map) return;
   mapMarkers.forEach(marker => marker.remove()); mapMarkers = [];
+  if (state.temperatureOnly) return;
   const zoom = map.getZoom(), bounds = map.getBounds().pad(.25);
   const visible = filteredEvents().filter(event => zoom <= 2 || bounds.contains([event.lat, event.lon]));
   const cellSize = zoom <= 2 ? 18 : zoom === 3 ? 10 : zoom === 4 ? 5 : 0;
@@ -797,7 +811,7 @@ function renderMapEventMarkers() {
 function renderMapRegions() {
   if (!map) return;
   if (regionLayer) { regionLayer.remove(); regionLayer = null; }
-  if (!state.showRegions || !state.newsRegions.length) return;
+  if (state.temperatureOnly || !state.showRegions || !state.newsRegions.length) return;
   const bounds = map.getBounds().pad(.12);
   const visible = state.newsRegions.filter(region => bounds.contains([region.lat, region.lon])).slice(0, 40);
   regionLayer = L.layerGroup(visible.map(region => { const selected = region === state.selectedRegion; return L.marker([region.lat, region.lon], { icon: leafletSymbolIcon('news', selected ? '#c7ff4a' : '#60e6da', selected, selected ? 31 : 25), keyboard: true, title: `${regionName(region)} · ${regionCountry(region)}` }).bindTooltip(`<strong>${esc(regionName(region))}</strong> · ${esc(regionCountry(region))}<br>${esc(region.headline?.title || '')}`).on('click', () => selectRegion(region)); })).addTo(map);
@@ -806,7 +820,7 @@ function renderMapRegions() {
 function renderMapConflicts() {
   if (!map) return;
   if (conflictLayer) { conflictLayer.remove(); conflictLayer = null; }
-  if (!state.showConflicts || !state.conflictRegions.length) return;
+  if (state.temperatureOnly || !state.showConflicts || !state.conflictRegions.length) return;
   const bounds = map.getBounds().pad(.12);
   const visible = state.conflictRegions.filter(point => bounds.contains([point.lat, point.lon])).slice(0, 30);
   conflictLayer = L.layerGroup(visible.map(point => { const selected = point === state.selectedConflict; return L.marker([point.lat, point.lon], { icon: leafletSymbolIcon('conflict', selected ? '#c7ff4a' : '#ff9e44', selected, selected ? 33 : 28), keyboard: true, title: point.location }).bindTooltip(`<strong>${esc(t('conflict.eyebrow'))}</strong><br>${esc(point.location)}<br>${esc(point.headline?.title || '')}`).on('click', () => selectConflictRegion(point)); })).addTo(map);
@@ -834,19 +848,19 @@ function clusterGlobeEvents(points) {
 }
 
 function renderGlobeData() {
-  const events = filteredEvents();
+  const events = state.temperatureOnly ? [] : filteredEvents();
   const eventPoints = events.map(event => { const selected = state.selected === event.id; return { ...event, title: displayEventTitle(event), eventId: event.id, kind: 'event', selected, color: selected ? '#c7ff4a' : severityColors[event.severity] }; });
   const iconPoints = clusterGlobeEvents(eventPoints);
-  if (state.showIss && state.iss) iconPoints.push({ ...state.iss, id: 'iss', kind: 'iss', color: '#60e6da', title: t('iss.title'), location: t('iss.altitude', { altitude: Math.round(state.iss.altitude) }), metric: 'ISS' });
-  if (state.showRegions && globe) iconPoints.push(...state.newsRegions.slice(0, 80).map(region => ({ ...region, selected: region === state.selectedRegion, color: region === state.selectedRegion ? '#c7ff4a' : '#60e6da' })));
-  if (state.showConflicts && globe) iconPoints.push(...state.conflictRegions.slice(0, 30).map(point => ({ ...point, selected: point === state.selectedConflict, color: point === state.selectedConflict ? '#c7ff4a' : '#ff9e44' })));
+  if (!state.temperatureOnly && state.showIss && state.iss) iconPoints.push({ ...state.iss, id: 'iss', kind: 'iss', color: '#60e6da', title: t('iss.title'), location: t('iss.altitude', { altitude: Math.round(state.iss.altitude) }), metric: 'ISS' });
+  if (!state.temperatureOnly && state.showRegions && globe) iconPoints.push(...state.newsRegions.slice(0, 80).map(region => ({ ...region, selected: region === state.selectedRegion, color: region === state.selectedRegion ? '#c7ff4a' : '#60e6da' })));
+  if (!state.temperatureOnly && state.showConflicts && globe) iconPoints.push(...state.conflictRegions.slice(0, 30).map(point => ({ ...point, selected: point === state.selectedConflict, color: point === state.selectedConflict ? '#c7ff4a' : '#ff9e44' })));
   const environmental = environmentPoints();
   if (globe) {
     updateGlobeTexture();
     globe.pointsData(environmental);
     globe.polygonsData(auroraGlobeSurface());
     globe.htmlElementsData(state.view === 'globe' ? iconPoints : []);
-    const paths = []; if (state.showDaylight) paths.push(terminatorPath()); if (state.showIss && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
+    const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
   if (map) {
@@ -854,8 +868,8 @@ function renderGlobeData() {
     renderMapEventMarkers();
     environmentMarkers = environmental.filter(point => point.kind !== 'temperature').map(point => L.circleMarker([point.lat, point.lon], { radius: point.kind === 'aurora' ? 2.5 : 3.5, stroke: false, fillColor: point.color, fillOpacity: .7 }).bindTooltip(`${esc(point.title)} · ${esc(point.metric)} · ${esc(point.location)}`).addTo(map));
     if (issMapMarker) { issMapMarker.remove(); issMapMarker = null; }
-    if (state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', () => loadWeather(state.iss.lat, state.iss.lon)).addTo(map);
-    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = state.showIss && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
+    if (!state.temperatureOnly && state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', () => loadWeather(state.iss.lat, state.iss.lon)).addTo(map);
+    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
     updateTemperaturePresentation(); updateAuroraPresentation(); renderMapRegions(); renderMapConflicts();
   }
 }
@@ -886,10 +900,10 @@ function setEnvironment(kind, active) {
   const stateKey = `show${kind[0].toUpperCase()}${kind.slice(1)}`;
   state[stateKey] = active;
   $(`#${kind}-toggle`).checked = active;
-  if (!state.showTemperature) $('#temperature-status').textContent = t('status.temperatureOff');
+  if (!temperatureVisible()) $('#temperature-status').textContent = t('status.temperatureOff');
   if (!state.showAurora) $('#aurora-status').textContent = t('status.auroraOff');
   if (!state.showAir) $('#air-status').textContent = t('status.airOff');
-  if (state.showTemperature) loadTemperature();
+  if (temperatureVisible()) loadTemperature();
   if (state.showAurora) $('#aurora-status').textContent = t('layer.auroraCells', { count: state.aurora.length });
   if (state.showAir) $('#air-status').textContent = state.airQuality.length ? t('layer.airPoints', { count: state.airQuality.length }) : t('layer.airUnavailable');
   renderGlobeData();
@@ -900,8 +914,8 @@ function gibsGlobeUrl(date) { const url = new URL('https://gibs.earthdata.nasa.g
 function toggleSatellite(active) {
   state.showSatellite = active; const date = satelliteDate();
   updateGlobeTexture();
-  if (map) { if (satelliteLayer) { satelliteLayer.remove(); satelliteLayer = null; } if (active) satelliteLayer = L.tileLayer.wms('https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi', { layers: 'VIIRS_SNPP_CorrectedReflectance_TrueColor', format: 'image/jpeg', transparent: false, time: date, attribution: 'NASA GIBS', opacity: .82, maxZoom: 9, className: 'satellite-tiles' }).addTo(map); }
-  $('#satellite-status').textContent = active ? t('layer.satelliteOn', { date }) : t('status.satelliteOff');
+  if (map) { if (satelliteLayer) { satelliteLayer.remove(); satelliteLayer = null; } if (active && !state.temperatureOnly) satelliteLayer = L.tileLayer.wms('https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi', { layers: 'VIIRS_SNPP_CorrectedReflectance_TrueColor', format: 'image/jpeg', transparent: false, time: date, attribution: 'NASA GIBS', opacity: .82, maxZoom: 9, className: 'satellite-tiles' }).addTo(map); }
+  $('#satellite-status').textContent = active && !state.temperatureOnly ? t('layer.satelliteOn', { date }) : t('status.satelliteOff');
 }
 
 function storedAlertIds() { try { return new Set(JSON.parse(localStorage.getItem('seen-critical-events') || '[]')); } catch { return new Set(); } }
@@ -930,7 +944,7 @@ function refreshLanguageUI() {
   $('#regions-button').textContent = state.showRegions ? t('stage.regionsActive') : t('stage.regions');
   $('#regions-button').setAttribute('aria-pressed', String(state.showRegions));
   $('#view-button').textContent = state.view === 'globe' ? t('stage.map2d') : t('stage.globe3d');
-  if (!state.showTemperature) $('#temperature-status').textContent = t('status.temperatureOff');
+  if (!temperatureVisible()) $('#temperature-status').textContent = t('status.temperatureOff');
   else $('#temperature-status').textContent = temperatureStatus();
   if (!state.showAurora) $('#aurora-status').textContent = t('status.auroraOff'); else $('#aurora-status').textContent = t('layer.auroraCells', { count: state.aurora.length });
   if (!state.showAir) $('#air-status').textContent = t('status.airOff'); else $('#air-status').textContent = state.airQuality.length ? t('layer.airPoints', { count: state.airQuality.length }) : t('layer.airUnavailable');
@@ -957,6 +971,7 @@ function bind() {
   $('#theme-button').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   $('#priority-toggle').onchange = event => { state.priority = event.target.checked; state.selected = null; renderAll(); };
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
+  $('#temperature-only-button').onclick = () => setTemperatureOnly(!state.temperatureOnly);
   $('#temperature-toggle').onchange = event => setEnvironment('temperature', event.target.checked);
   $('#aurora-toggle').onchange = event => setEnvironment('aurora', event.target.checked);
   $('#air-toggle').onchange = event => setEnvironment('air', event.target.checked);
@@ -968,7 +983,7 @@ function bind() {
   $('#daylight-toggle').onchange = event => { state.showDaylight = event.target.checked; renderGlobeData(); };
   $('#satellite-toggle').onchange = event => toggleSatellite(event.target.checked);
   $('#view-button').onclick = () => switchView(state.view === 'globe' ? 'map' : 'globe');
-  $('#refresh-button').onclick = async () => { await loadSnapshot(); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); if (state.showTemperature) loadTemperature(); };
+  $('#refresh-button').onclick = async () => { await loadSnapshot(); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); if (temperatureVisible()) loadTemperature(); };
   $('#locate-button').onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(position => { focusCoordinate(position.coords.latitude, position.coords.longitude, 1.5); loadWeather(position.coords.latitude, position.coords.longitude); loadNews($('#region-input').placeholder, position.coords.latitude, position.coords.longitude); }, () => alert(t('alert.locationDenied'))) : alert(t('alert.locationUnavailable'));
   $('#intel-form').onsubmit = event => { event.preventDefault(); loadNews($('#region-input').value); };
   $('#notification-button').onclick = enableNotifications;
@@ -983,6 +998,6 @@ function bind() {
   window.addEventListener('languagechange', () => { state.admin1.forEach(region => { region.location = t('region.click', { country: region.country }); region.metric = t('region.metric'); }); rebuildNewsRegions(); rebuildConflictRegions(); if ($('#conflict-dialog').open) $('#conflict-dialog').close(); state.selectedConflict = null; if (state.selectedRegion) { const updatedRegion = state.newsRegions.find(region => region.id === state.selectedRegion.id); if (updatedRegion) { state.selectedRegion = updatedRegion; renderNews(updatedRegion.articles || [], regionName(updatedRegion)); } else renderNews([], regionName(state.selectedRegion)); } else if (state.newsQuery) loadNews(state.newsQuery.term, state.newsQuery.lat, state.newsQuery.lon, state.newsQuery.country); refreshLanguageUI(); loadWorld(); const selected = state.events.find(item => item.id === state.selected); if (selected && $('#event-dialog').open) openEventDetail(selected); });
 }
 function clock() { const now = new Date(); $('#utc-clock').textContent = now.toLocaleString(window.i18n.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }).toUpperCase() + ' UTC'; if (state.updatedAt) $('#sync-age').textContent = t('system.sync', { time: timeAgo(state.updatedAt) }); }
-async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || state.showTemperature) renderGlobeData(); }
-async function start() { bind(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); await loadSnapshot(); if (state.showConflicts) { await loadAdmin1({ silent: true }); rebuildConflictRegions(); } initVisuals(); toggleSatellite(state.showSatellite); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(loadIss, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (state.showTemperature) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight) renderGlobeData(); }, 60000); }
+async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || temperatureVisible()) renderGlobeData(); }
+async function start() { bind(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); await loadSnapshot(); if (state.showConflicts) { await loadAdmin1({ silent: true }); rebuildConflictRegions(); } initVisuals(); toggleSatellite(state.showSatellite); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(loadIss, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight) renderGlobeData(); }, 60000); }
 start();
