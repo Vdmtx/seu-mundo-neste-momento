@@ -62,3 +62,43 @@ test('não aceita o deploy se o snapshot público continuar atrasado', async () 
   const { options } = fixture(primary(1000), 'data/temperature.json', { 'data/snapshot.json': 'antigo' }, { attempts: 1 });
   await assert.rejects(verifyPublished('https://example.test/map/', options), /conteúdo público diferente/);
 });
+
+test('modo Só temperatura limpa as esferas e outras sobreposições, sem alterar preferências', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+  const block = (start, end) => app.slice(app.indexOf('function ' + start + '('), app.indexOf('function ' + end + '('));
+  const state = { temperatureOnly: false, showTemperature: false, showAir: true, showIss: true,
+    showRegions: true, showConflicts: true, showDaylight: true, showAurora: false,
+    showSatellite: true, view: 'globe', iss: { altitude: 420 }, issTrail: [1, 2],
+    newsRegions: [{ id: 'news' }], conflictRegions: [{ id: 'conflict' }],
+    airQuality: [{ lat: 0, lon: 0, aqi: 40, pm25: 5 }] };
+  const ev = { id: 'quake', category: 'earthquakes', severity: 'high', metric: '5.0' };
+  const layers = {};
+  const globe = Object.fromEntries(['pointsData', 'polygonsData', 'htmlElementsData', 'pathsData', 'ringsData']
+    .map(key => [key, rows => { layers[key] = rows; }]));
+  const controls = { '#temperature-toggle': {}, '#temperature-status': {}, '#temperature-only-button': { setAttribute() {} } };
+  let removed = 0;
+  const context = vm.createContext({
+    state, globe, map: null, mapMarkers: [{ remove: () => removed++ }], $: key => controls[key], t: key => key, airColor: () => '#666', severityColors: {},
+    updateGlobeTexture() {}, auroraGlobeSurface: () => [], terminatorPath: () => 'terminator',
+    toggleSatellite() {}, loadTemperature() {}, filteredEvents: () => [ev], clusterGlobeEvents: e => e, displayEventTitle: () => '',
+  });
+  vm.runInContext(block('temperatureVisible','loadTemperature').replace(/async $/, '') + block('environmentPoints','renderMapRegions') + block('renderGlobeData','focusCoordinate'), context);
+  vm.runInContext('renderGlobeData()', context);
+  assert.equal(layers.pointsData.length, 1);
+  assert.equal(layers.htmlElementsData.length, 4);
+  vm.runInContext('setTemperatureOnly(true); renderGlobeData()', context);
+  for (const rows of Object.values(layers)) assert.equal(rows.length, 0);
+  assert.equal(controls['#temperature-toggle'].checked, true);
+  assert.equal(state.showTemperature, false);
+  assert.equal(state.showAir, true);
+  assert.equal(state.showSatellite, true);
+  vm.runInContext('map = {}; renderMapEventMarkers(); map = null', context);
+  assert.equal(removed, 1);
+  vm.runInContext('setTemperatureOnly(false); renderGlobeData()', context);
+  assert.equal(layers.pointsData.length, 1);
+  assert.equal(layers.htmlElementsData.length, 4);
+  assert.equal(controls['#temperature-toggle'].checked, false);
+  assert.equal(controls['#temperature-toggle'].disabled, false);
+});
