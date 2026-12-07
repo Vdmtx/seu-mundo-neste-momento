@@ -47,6 +47,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/temperature.json
+          if [ -f data/temperature-fallback.json ]; then git add data/temperature-fallback.json; fi
           if [ -f data/temperature-globe.webp ]; then git add data/temperature-globe.webp; fi
           if ! git diff --cached --quiet; then
             git commit -m "Atualizar textura térmica NOAA GFS"
@@ -59,3 +60,7 @@ jobs:
       - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Confirmar arquivos públicos após publicar
+        env:
+          PUBLISHED_URL: ${{ steps.deployment.outputs.page_url }}
+        run: node scripts/verify-published.mjs "$PUBLISHED_URL"

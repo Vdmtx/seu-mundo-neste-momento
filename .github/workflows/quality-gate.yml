@@ -19,5 +19,7 @@ jobs:
           node-version: '22'
       - name: Validar código, interface, traduções e dados
         run: node scripts/validate-site.mjs
+      - name: Testar seleção térmica e verificação pós-publicação
+        run: node --test scripts/reliability.test.mjs
       - name: Validar automação térmica
         run: python -m py_compile scripts/update-temperature.py

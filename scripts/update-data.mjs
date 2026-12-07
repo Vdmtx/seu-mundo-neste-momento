@@ -1,3 +1,4 @@
+import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
@@ -195,11 +196,19 @@ async function mapLimit(items, limit, worker) {
 }
 
 async function loadTemperatureGrid() {
-  try {
-    const previous = JSON.parse(await readFile('data/temperature.json', 'utf8'));
-    const age = Date.now() - new Date(previous?.generatedAt || 0).getTime();
-    if (previous?.values?.length && age >= 0 && age < 8 * 3600000) return { ...previous, cached: true };
-  } catch { /* O primeiro snapshot ainda não possui uma grade reutilizável. */ }
+  const fallbackPath = 'data/temperature-fallback.json';
+  const readGrid = async path => {
+    try { return JSON.parse(await readFile(path, 'utf8')); }
+    catch { return null; }
+  };
+  const [primary, fallback] = await Promise.all([readGrid('data/temperature.json'), readGrid(fallbackPath)]);
+  const selected = selectTemperature(primary, fallback);
+  if (selected) {
+    if (selected.quality === 'fallback' && selected.observedAt !== fallback?.observedAt) {
+      await writeFile(fallbackPath, `${JSON.stringify(selected)}\n`);
+    }
+    return { ...selected, cached: true };
+  }
 
   // A grade de 12° mantém a coleta gratuita abaixo do limite por minuto. A
   // visualização interpola essas células; não apresenta os pontos como medições.
@@ -236,12 +245,13 @@ async function loadTemperatureGrid() {
   }
   const grid = {
     source: 'NOAA GFS via Open-Meteo', model: 'gfs_seamless', variable: 'temperature_2m', unit: '°C',
-    generatedAt: new Date().toISOString(), observedAt: times.sort().at(-1) || new Date().toISOString(),
+    generatedAt: new Date().toISOString(), observedAt: times.sort().at(-1), quality: 'fallback',
     step, latMin, latMax, lonMin, lonMax, rows: Math.round((latMax - latMin) / step) + 1,
     columns: Math.round((lonMax - lonMin) / step) + 1, values,
     min: Math.min(...valid), max: Math.max(...valid), batches: { fulfilled: results.filter(result => result.status === 'fulfilled').length, total: batches.length }
   };
-  await writeFile('data/temperature.json', `${JSON.stringify(grid)}\n`);
+  if (!usableTemperature(grid, FALLBACK_MAX_AGE_MS)) throw new Error('Open-Meteo: horário da grade térmica inválido ou desatualizado');
+  await writeFile(fallbackPath, `${JSON.stringify(grid)}\n`);
   return grid;
 }
 
