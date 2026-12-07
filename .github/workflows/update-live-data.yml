@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'data/temperature.json'
+      - 'data/temperature-fallback.json'
       - 'data/temperature-globe.webp'
   schedule:
     - cron: '*/15 * * * *'
@@ -32,13 +33,13 @@ jobs:
       - run: node scripts/update-data.mjs
       - name: Bloquear publicação inconsistente
         run: REQUIRE_GENERATED_SNAPSHOT=1 node scripts/validate-site.mjs
-      - name: Persistir grade térmica quando houver nova rodada
+      - name: Persistir contingência térmica sem substituir a grade NOAA
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/temperature.json
+          if [ -f data/temperature-fallback.json ]; then git add data/temperature-fallback.json; fi
           if ! git diff --cached --quiet; then
-            git commit -m "Atualizar grade térmica NOAA GFS"
+            git commit -m "Atualizar grade térmica de contingência"
             git push
           fi
       - uses: actions/configure-pages@v5
@@ -48,3 +49,7 @@ jobs:
       - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Confirmar arquivos públicos após publicar
+        env:
+          PUBLISHED_URL: ${{ steps.deployment.outputs.page_url }}
+        run: node scripts/verify-published.mjs "$PUBLISHED_URL"
