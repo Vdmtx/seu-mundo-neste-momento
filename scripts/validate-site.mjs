@@ -199,6 +199,7 @@ async function validateAutomation() {
   for (const workflow of ['.github/workflows/update-live-data.yml', '.github/workflows/update-temperature.yml']) {
     const source = await text(workflow);
     assert(source.includes('node scripts/validate-site.mjs'), `${workflow}: barreira de qualidade ausente`);
+    assert(source.indexOf('node scripts/verify-published.mjs') > source.indexOf('uses: actions/deploy-pages'), `${workflow}: verificação pós-publicação ausente`);
   }
   pass('Barreira de qualidade presente nas duas publicações automáticas');
 }
