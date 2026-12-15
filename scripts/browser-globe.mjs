@@ -21,6 +21,12 @@ try{
   await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||u.hostname==='unpkg.com'?route.continue():route.abort();});
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof Globe==='function'&&typeof L!=='undefined',{},{timeout:45000});
+  assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
+  assert.equal(await page.locator('.sources-block').isVisible(),false);
+  await page.locator('#advanced-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),true);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('smnm-experience-mode')),'advanced');
+  await page.locator('#citizen-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),false);
+  console.log(name+' PASS citizen/advanced switching and persistence');
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
   await page.locator('#view-button').click();
   await page.waitForFunction(()=>state.view==='globe'&&!!globe&&!!globe.renderer()?.getContext(),{},{timeout:20000});
@@ -47,7 +53,7 @@ try{
     assert.equal(hit.ok,true,test.id+' not top hit target: '+JSON.stringify(hit));
     if(touch)await marker.tap({timeout:12000});else await marker.click({timeout:12000});
     await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
-    if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);}
+    if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);assert.match(await page.locator('#event-plain-what').textContent(),/Palmas/);assert.equal(await page.locator('#event-technical').getAttribute('open'),null);await page.locator('#event-technical summary').click();assert.notEqual(await page.locator('#event-technical').getAttribute('open'),null);}
     console.log(name+' OPEN PASS '+test.mode);
     await page.locator(test.close).click({timeout:10000});
     await page.waitForFunction(sel=>!document.querySelector(sel).open,test.dialog);

@@ -30,8 +30,9 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="styles.css?v=9">
   <link rel="stylesheet" href="enhancements.css?v=14">
+  <link rel="stylesheet" href="experience.css?v=2">
 </head>
-<body>
+<body data-experience="citizen">
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Seu Mundo Neste Momento">
@@ -57,6 +58,15 @@
     <button id="analytics-reject" type="button" data-i18n="consent.reject">RECUSAR</button>
   </aside>
 
+    <section class="experience-bar" aria-labelledby="experience-label">
+      <div class="experience-choice"><span id="experience-label" data-i18n="mode.label">Escolha como explorar o mundo</span>
+        <div class="experience-switch" role="group" aria-labelledby="experience-label">
+          <button id="citizen-mode" type="button" aria-pressed="true" data-i18n="mode.citizen">Modo cidadão</button>
+          <button id="advanced-mode" type="button" aria-pressed="false" data-i18n="mode.advanced">Modo avançado</button>
+        </div>
+      </div>
+      <p id="experience-description" data-i18n="mode.citizenDesc">Entenda os acontecimentos: selecione um ícone no mapa para ler a notícia, ver a fonte, vídeos e câmeras disponíveis.</p>
+    </section>
     <main class="workspace">
       <aside class="sidebar left-panel">
         <section class="manifesto">
@@ -73,20 +83,20 @@
         </section>
 
         <section class="control-block layers">
-          <p class="eyebrow" data-i18n="layers.title">CAMADAS OPERACIONAIS</p>
+          <p id="experience-layers-title" class="eyebrow" data-i18n="layers.title">CAMADAS OPERACIONAIS</p>
           <label><input id="temperature-toggle" type="checkbox" checked><span data-i18n="layers.temperature">Temperatura global</span></label>
-          <label><input id="aurora-toggle" type="checkbox"><span data-i18n="layers.aurora">Auroras norte e sul</span></label>
+          <label class="technical-only"><input id="aurora-toggle" type="checkbox"><span data-i18n="layers.aurora">Auroras norte e sul</span></label>
           <label><input id="air-toggle" type="checkbox" checked><span data-i18n="layers.air">Qualidade do ar (ao selecionar local)</span></label>
           <label><input id="regions-toggle" type="checkbox"><span data-i18n="layers.regions">Notícias por estado / província</span></label>
           <label><input id="conflicts-toggle" type="checkbox" checked><span data-i18n="layers.conflicts">Conflitos na imprensa</span></label>
-          <label><input id="daylight-toggle" type="checkbox" checked><span data-i18n="layers.daylight">Linha dia / noite</span></label>
-          <label><input id="satellite-toggle" type="checkbox" checked><span data-i18n="layers.satellite">Satélite NASA diário</span></label>
-          <label><input id="iss-toggle" type="checkbox"><span data-i18n="layers.iss">Posição da ISS</span></label>
-          <label><input id="iss-trail-toggle" type="checkbox"><span data-i18n="media.issTrail">Trajetória da ISS (opcional)</span></label>
-          <button id="iss-panel-button" class="camera-link" type="button" data-i18n="media.issOpen">OBSERVATÓRIO ISS</button>
+          <label class="technical-only"><input id="daylight-toggle" type="checkbox" checked><span data-i18n="layers.daylight">Linha dia / noite</span></label>
+          <label class="technical-only"><input id="satellite-toggle" type="checkbox" checked><span data-i18n="layers.satellite">Satélite NASA diário</span></label>
+          <label class="technical-only"><input id="iss-toggle" type="checkbox"><span data-i18n="layers.iss">Posição da ISS</span></label>
+          <label class="technical-only"><input id="iss-trail-toggle" type="checkbox"><span data-i18n="media.issTrail">Trajetória da ISS (opcional)</span></label>
+          <button id="iss-panel-button" class="camera-link technical-only" type="button" data-i18n="media.issOpen">OBSERVATÓRIO ISS</button>
         </section>
 
-        <section class="control-block sources-block">
+        <section class="control-block sources-block technical-only">
           <p class="eyebrow" data-i18n="sources.title">INTEGRIDADE DAS FONTES</p>
           <div id="source-list" class="source-list"><span class="muted" data-i18n="sources.loading">Consultando fontes públicas…</span></div>
         </section>
@@ -110,12 +120,12 @@
           <div id="map"></div>
           <div id="visual-loading" class="visual-loading"><span></span><strong data-i18n="stage.loading">INICIALIZANDO CARTOGRAFIA</strong></div>
           <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-          <div id="coordinate-readout" class="coordinate-readout">LAT — · LON —</div>
+          <div id="coordinate-readout" class="coordinate-readout technical-only">LAT — · LON —</div>
           <div id="legend" class="legend"><i class="critical"></i><span data-i18n="legend.critical">Crítico</span><i class="high"></i><span data-i18n="legend.high">Alto</span><i class="medium"></i><span data-i18n="legend.medium">Médio</span><i class="low"></i><span data-i18n="legend.low">Baixo</span></div>
           <div id="temperature-legend" class="temperature-legend" hidden><span data-i18n="temperature.legend">ESTIMATIVA DE MODELO METEOROLÓGICO · AR A 2 M</span><div class="temperature-scale"></div><div class="temperature-ticks"><b>−40</b><b>−20</b><b>0</b><b>20</b><b>40</b><b>50 °C</b></div></div>
           <div id="temperature-readout" class="temperature-readout" aria-live="polite" hidden></div>
         </div>
-        <div class="layer-status">
+        <div class="layer-status technical-only">
           <span id="temperature-status" data-i18n="status.temperatureOff">TEMPERATURA: DESATIVADA</span>
           <span id="aurora-status" data-i18n="status.auroraOff">AURORA: DESATIVADA</span>
           <span id="air-status" data-i18n="status.airOff">AR: DESATIVADO</span>
@@ -133,15 +143,15 @@
           <h2 id="spot-title" data-i18n="spot.consulting">CONSULTANDO FONTES</h2>
           <p id="spot-location" class="location">—</p>
           <p id="spot-summary" class="summary" data-i18n="spot.initial">Os dados reais aparecerão quando as fontes responderem.</p>
-          <div class="metric-row"><span data-i18n="spot.indicator">INDICADOR PRINCIPAL</span><strong id="spot-metric">—</strong></div>
-          <dl><div><dt data-i18n="spot.source">FONTE</dt><dd id="spot-source">—</dd></div><div><dt data-i18n="spot.updated">ATUALIZAÇÃO</dt><dd id="spot-time">—</dd></div><div><dt data-i18n="spot.coordinates">COORDENADAS</dt><dd id="spot-coordinates">—</dd></div></dl>
+          <div class="metric-row technical-only"><span data-i18n="spot.indicator">INDICADOR PRINCIPAL</span><strong id="spot-metric">—</strong></div>
+          <dl><div><dt data-i18n="spot.source">FONTE</dt><dd id="spot-source">—</dd></div><div><dt data-i18n="spot.updated">ATUALIZAÇÃO</dt><dd id="spot-time">—</dd></div><div class="technical-only"><dt data-i18n="spot.coordinates">COORDENADAS</dt><dd id="spot-coordinates">—</dd></div></dl>
           <div class="spot-actions">
             <a id="spot-link" class="source-link" href="#" target="_blank" rel="noopener noreferrer" hidden data-i18n="spot.open">ABRIR FONTE ↗</a>
             <button id="event-detail-button" class="source-link detail-trigger" type="button" hidden data-i18n="eventDetail.open">VER FICHA COMPLETA</button>
           </div>
         </section>
 
-        <section class="space-card">
+        <section class="space-card technical-only">
           <div><p class="eyebrow" data-i18n="space.eyebrow">CLIMA ESPACIAL / NOAA</p><h3 data-i18n="space.title">MAGNETISMO DA TERRA</h3></div>
           <div class="space-grid">
             <div><span>Kp</span><strong id="kp-value">—</strong><small id="kp-scale">—</small></div>
@@ -152,7 +162,7 @@
         </section>
 
         <section class="feed-card">
-          <div class="section-title"><div><p class="eyebrow" data-i18n="feed.eyebrow">PULSO GLOBAL</p><h3 data-i18n="feed.title">ÚLTIMAS LEITURAS</h3></div><span id="feed-count">0</span></div>
+          <div class="section-title"><div><p class="eyebrow" data-i18n="feed.eyebrow">PULSO GLOBAL</p><h3 id="experience-feed-title" data-i18n="feed.title">ÚLTIMAS LEITURAS</h3></div><span id="feed-count">0</span></div>
           <div id="event-feed" class="event-feed"></div>
         </section>
 
@@ -199,8 +209,19 @@
     <p class="eyebrow" data-i18n="eventDetail.eyebrow">FICHA DA OCORRÊNCIA</p>
     <div class="event-detail-heading"><span id="event-detail-risk">—</span><h2 id="event-detail-title">—</h2></div>
     <p id="event-detail-location" class="event-detail-location">—</p>
+    <section id="event-plain" class="plain-explanation citizen-only" aria-labelledby="event-plain-heading">
+      <h3 id="event-plain-heading" data-i18n="mode.what">O que está acontecendo?</h3>
+      <p id="event-plain-what">—</p>
+      <h3 data-i18n="mode.meaning">O que isso significa?</h3><p id="event-plain-meaning">—</p>
+      <h3 data-i18n="mode.impact">Quem pode estar sendo afetado?</h3><p data-i18n="mode.impactUnknown">Consulte o boletim e as reportagens.</p>
+      <h3 data-i18n="mode.next">O que esperar a seguir?</h3><p data-i18n="mode.nextUnknown">Acompanhe os boletins oficiais atualizados.</p>
+      <p class="plain-note" data-i18n="mode.info">Explicação geral da categoria, não uma confirmação de danos ou previsão.</p>
+    </section>
+    <div class="experience-audio"><button id="event-listen" type="button" data-i18n="mode.listen">Ouvir explicação</button><p id="event-audio-status" role="status"></p></div>
+    <p id="event-original-label" class="plain-note" data-i18n="mode.original">Informação publicada pela fonte (pode estar no idioma original)</p>
     <p id="event-detail-summary" class="event-detail-summary">—</p>
     <section class="event-related"><h3 data-i18n="media.title">COBERTURA AUDIOVISUAL</h3><div id="event-media-links" class="media-links"></div><div id="event-translation" class="media-links"></div></section>
+    <details id="event-technical" class="experience-technical"><summary data-i18n="mode.details">Informações técnicas e localização</summary>
     <dl class="event-detail-grid">
       <div><dt data-i18n="eventDetail.category">CATEGORIA</dt><dd id="event-detail-category">—</dd></div>
       <div><dt data-i18n="eventDetail.indicator">INDICADOR</dt><dd id="event-detail-metric">—</dd></div>
@@ -219,8 +240,9 @@
         <strong id="event-detail-near-region">—</strong>
         <small id="event-detail-distance"></small>
       </div>
-      <a id="event-map-link" class="event-map-link" href="#" target="_blank" rel="noopener noreferrer" data-i18n="eventDetail.openMap">ABRIR PONTO NO OPENSTREETMAP ↗</a>
     </section>
+    </details>
+    <a id="event-map-link" class="event-map-link" href="#" target="_blank" rel="noopener noreferrer" data-i18n="eventDetail.openMap">ABRIR PONTO NO OPENSTREETMAP ↗</a>
     <section class="event-related" aria-labelledby="event-related-title">
       <p class="eyebrow" data-i18n="eventDetail.relatedEyebrow">CONTEXTO REGIONAL</p>
       <h3 id="event-related-title" data-i18n="eventDetail.relatedTitle">NOTÍCIAS RECENTES DO LOCAL</h3>
@@ -281,12 +303,15 @@
     <span class="conflict-verification" data-i18n="conflict.unverified">NÃO É CONFIRMAÇÃO MILITAR</span>
     <h2 id="conflict-title">—</h2>
     <p id="conflict-location" class="event-detail-location">—</p>
+    <section class="plain-explanation citizen-only"><h3 data-i18n="mode.conflictContext">Entenda o contexto</h3><p data-i18n="mode.conflictNote">Esta ficha reúne notícias sobre a região mencionada.</p><p data-i18n="mode.conflictHuman">Conflitos armados podem afetar a população civil.</p></section>
+    <div class="experience-audio"><button id="conflict-listen" type="button" data-i18n="mode.listenNews">Ouvir manchete</button><p id="conflict-audio-status" role="status"></p></div>
+    <details id="conflict-technical" class="experience-technical"><summary data-i18n="mode.details">Informações técnicas e localização</summary>
     <dl class="event-detail-grid conflict-detail-grid">
       <div><dt data-i18n="conflict.scope">ÁREA MENCIONADA</dt><dd id="conflict-scope">—</dd></div>
       <div><dt data-i18n="conflict.reference">TIPO DE REFERÊNCIA</dt><dd id="conflict-reference">—</dd></div>
       <div><dt data-i18n="conflict.coordinates">COORDENADA DE REFERÊNCIA</dt><dd id="conflict-coordinates">—</dd></div>
       <div><dt data-i18n="conflict.latest">PUBLICAÇÃO MAIS RECENTE</dt><dd id="conflict-time">—</dd></div>
-    </dl>
+    </dl></details>
     <p class="event-detail-notice conflict-notice" data-i18n="conflict.notice">O ponto representa a região ou o país mencionado na manchete. Não indica local exato de ataque, lançamento ou impacto. Abra a fonte antes de interpretar o fato.</p>
     <section class="event-related" aria-labelledby="conflict-news-title">
       <p class="eyebrow" data-i18n="conflict.sourcesEyebrow">FONTES PUBLICADAS</p>
@@ -301,9 +326,12 @@
     <h2 id="news-preview-title">—</h2>
     <p id="news-preview-meta" class="news-preview-meta">—</p>
     <p id="news-preview-context" class="muted" hidden></p>
+    <p class="plain-note citizen-only" data-i18n="mode.newsNote">Esta prévia reúne a manchete e trechos publicados pela fonte.</p>
+    <div class="experience-audio"><button id="news-listen" type="button" data-i18n="mode.listenNews">Ouvir manchete</button><p id="news-audio-status" role="status"></p></div>
     <p id="news-brief" class="event-detail-summary"></p><h3 data-i18n="media.moreContext">CONTEXTO DE OUTRAS FONTES</h3><div id="news-related-reports" class="media-links"></div><div id="news-translation" class="media-links"></div><div id="news-media-links" class="media-links"></div>
     <p data-i18n="news.originalNotice">A manchete e os metadados abaixo foram publicados pela fonte indicada. O conteúdo completo permanece no site de origem.</p>
     <a id="news-preview-link" class="source-link news-preview-link" href="#" target="_blank" rel="noopener noreferrer" data-i18n="news.read">LER NOTÍCIA COMPLETA ↗</a>
+    <section id="news-region-section" class="event-related" hidden><h3 data-i18n="mode.moreRegional">Outras notícias desta região</h3><div id="news-region-articles" class="event-related-news"></div></section>
   </dialog>
 
   <dialog id="iss-dialog" class="event-dialog iss-dialog">
@@ -326,12 +354,13 @@
     <div class="media-links"><a class="source-link" href="https://www.esa.int/esatv/Sets/Space_Station_360_ISS_tour" target="_blank" rel="noopener noreferrer" data-i18n="media.issTour">TOUR 360° ESA ↗</a><a class="source-link" href="https://www.esa.int/esatv/Videos/2024/02/Cupola_in_360_Muninn" target="_blank" rel="noopener noreferrer" data-i18n="media.issCupola">CÚPULA EM 360° ↗</a></div>
   </dialog>
 
-  <script src="i18n.js?v=26"></script>
+  <script src="i18n.js?v=27"></script>
 
   <script src="https://unpkg.com/globe.gl@2.46.1/dist/globe.gl.min.js" integrity="sha384-fS13P48RBFel+cPUp5960AhzvtEr64LerQ00neZuM+Hi/VDxxemdQnN7IcWPYvPb" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="integrity.js?v=1"></script>
   <script src="media-context.js?v=6"></script>
-  <script src="app.js?v=36"></script>
+  <script src="experience.js?v=1"></script>
+  <script src="app.js?v=37"></script>
 </body>
 </html>
