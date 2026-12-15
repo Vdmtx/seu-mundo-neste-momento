@@ -1097,8 +1097,13 @@ function visibleAlertGroups(events){
  return [...groups.values()];
 }
 function renderMapEventMarkers(){
- if(!map||state.view!=='map')return;
- const groups=state.temperatureOnly?[]:visibleAlertGroups(filteredEvents());
+ if(!map)return;
+ if(state.temperatureOnly){
+  for(const marker of mapMarkers)marker.remove();
+  mapMarkers=[];alertPins.clear();return;
+ }
+ if(state.view!=='map')return;
+ const groups=visibleAlertGroups(filteredEvents());
  const rows=groups.map(group=>{
   const {anchor,events,lon,kind,severity}=group,count=events.length,many=count>1;
   const selected=state.selected!=null&&events.some(e=>e.id===state.selected);
@@ -1177,7 +1182,7 @@ function renderGlobeData() {
     const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(state.lightMap?[]:events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
-  if (map && state.view==="map") {
+  if (map && (state.view==="map"||state.temperatureOnly)) {
     environmentMarkers.forEach(marker => marker.remove());
     renderMapEventMarkers();
     environmentMarkers = [];
