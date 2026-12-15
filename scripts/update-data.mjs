@@ -367,7 +367,7 @@ const snapshot = {
   generatedAt: new Date().toISOString(),
   events: events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
   iss: SmnmIntegrity.iss(issPosition)?issPosition:null,
-  space: { kp: number(kpRow?.Kp ?? kpRow?.kp), bz: number(magRow?.bz_gsm ?? magRow?.bz), wind: number(plasmaRow?.proton_speed ?? plasmaRow?.speed), time: utcTimestamp(kpRow?.time_tag || magRow?.time_tag || plasmaRow?.time_tag) },
+  space: { kp: number(kpRow?.Kp ?? kpRow?.kp), bz: number(magRow?.bz_gsm ?? magRow?.bz), wind: number(plasmaRow?.proton_speed ?? plasmaRow?.speed), time: utcTimestamp(kpRow?.time_tag), kpTime: utcTimestamp(kpRow?.time_tag), bzTime: utcTimestamp(magRow?.time_tag), windTime: utcTimestamp(plasmaRow?.time_tag) },
   aurora: auroraPoints,
   airQuality: settled(air) || [],
   temperatureGrid: settled(temperatureGrid),

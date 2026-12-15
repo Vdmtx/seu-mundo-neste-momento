@@ -39,5 +39,18 @@ const fallbackEvents=(source,snapshot,previous,now=Date.now())=>{
   const byId=new Map();for(const e of options){const old=byId.get(e.id);if(!old||Date.parse(e.cachedAt)>Date.parse(old.cachedAt))byId.set(e.id,e);}
   return [...byId.values()];
 };
-root.SmnmIntegrity=Object.freeze({num,timestamp,coord,recent,http,event,iss,rows,fallbackEvents});
+// Avoid giving a delayed bulletin a new publication time. Never revive expired alerts.
+function bulletin(raw, now=Date.now()){
+ if(!raw||!Array.isArray(raw.events)||!recent(raw.generatedAt,86400000,now))return null;
+ const fresh=recent(raw.generatedAt,45*60000,now);
+ const out=fresh?{...raw}:{generatedAt:raw.generatedAt,events:[],newsOnly:true};
+ for(const key of ['news','conflictNews','brazilNews']){
+  out[key]=(Array.isArray(raw[key])?raw[key]:[]).filter(a=>{
+   const at=timestamp(a?.seendate||a?.published);
+   return typeof a?.title==='string'&&a.title.trim()&&http(a.url)&&at&&recent(at,86400000,now)&&Date.parse(at)<=now;
+  });
+ }
+ return out;
+}
+root.SmnmIntegrity=Object.freeze({bulletin,num,timestamp,coord,recent,http,event,iss,rows,fallbackEvents});
 })(globalThis);

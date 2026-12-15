@@ -32,41 +32,99 @@ const tabs=bar(),summary=ui('div','daily-summary'),actions=bar(),count=ui('span'
 const audio=panel.querySelector('.reading-actions'),transcript=panel.querySelector('details');
 intro.before(tabs,summary);intro.after(actions);
 let mode='day',version=0;
+const visitStart=Date.now();
+let priorVisit=0;
+try{
+ priorVisit=Number(localStorage.getItem('smnm-last-visit'))||0;
+ localStorage.setItem('smnm-last-visit',String(visitStart));
+}catch{}
+function topFive(edition){
+ const pick=SmnmDiscovery.highlights(edition.input);
+ const pool=[pick.events[0],pick.world[0],pick.brazil[0],pick.events[1],pick.world[1],...edition.rows.map(r=>r.item)];
+ const byItem=new Map(edition.rows.map(r=>[r.item,r]));
+ return [...new Set(pool)].filter(item=>byItem.has(item)).slice(0,5).map(item=>byItem.get(item));
+}
 function labels(){
  local.nextElementSibling.textContent=tr('Limitar alertas críticos às regiões favoritas (raio de 700 km) e categorias escolhidas. Sem região, nenhum alerta. Ative os alertas no navegador e mantenha o site aberto.','Limit critical alerts to favorite regions (700 km radius) and selected categories. No region means no alerts. Enable browser alerts and keep the site open.','Limitar alertas críticos a regiones favoritas (radio de 700 km) y categorías elegidas. Sin región no hay alertas. Activa las alertas y mantén el sitio abierto.');
  d('today').append(count);
  updateCount();
 }
+const lead=button('',()=>{
+ const row=rowsFor('day').rows.find(r=>r.item===leadItem);
+ if(!row){updateCount();return}
+ if(row.event)discoveryOpenEvent(row.item);
+ else discoveryOpenArticle(row.item);
+});
+lead.id='world-lead';
+const leadTitle=el('strong',''),leadMeta=el('small',''),leadAction=el('span','');
+lead.append(leadTitle,leadMeta,leadAction);
+$('#experience-description').after(lead);
+let leadItem=null;
+function showLead(row){
+ leadItem=row?.item||null;
+ lead.disabled=!row;
+ if(!row){
+  leadTitle.textContent=state.updatedAt?tr('Sem registros disponíveis nas últimas 24 h','No records available in the last 24h','Sin registros disponibles en las últimas 24 h'):t('sources.loading');
+  leadMeta.textContent=tr('Explore o mapa ou busque um lugar.','Explore the map or search for a place.','Explora el mapa o busca un lugar.');
+  leadAction.textContent='';
+  return;
+ }
+ const item=row.item;
+ leadTitle.textContent=title(row);
+ leadMeta.textContent=[fullTime(Date.parse(row.event?item.timestamp:item.seendate||item.published)),item.domain||item.source,row.event?item.location:item.brState].filter(Boolean).join(' · ');
+ leadAction.textContent=tr('Ver detalhes','View details','Ver detalles')+' →';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateCount()});
+setInterval(()=>{if(!document.hidden&&leadItem)updateCount()},60000);
 function updateCount(){
- const n=rowsFor('day').rows.length;
+ const {rows}=rowsFor('day'),n=rows.length;
+ showLead(rows[0]);
  count.textContent=n?'· '+n:'';
  if(!state.updatedAt&&!n)return;
- if(d('dialog').open&&discoveryTab==='today'&&list.dataset.waiting==='yes'&&n)render(mode);
+ if(d('dialog').open&&discoveryTab==='today'&&list.dataset.waiting==='yes'&&(n||state.updatedAt))render(mode);
 }
-labels();window.addEventListener('languagechange',labels);window.addEventListener('smnm-world',updateCount);
+labels();window.addEventListener('languagechange',labels);window.addEventListener('smnm-world',updateCount);window.addEventListener('smnm-bulletin',updateCount);
 window.smnmDaily=()=>{const h=new Date().getHours();render(h>=5&&h<11&&rowsFor('night').rows.length?'night':'day')};
 function render(key){
  stopExperienceSpeech();mode=key;version++;
- const {rows,from,until,input}=rowsFor(key),night=key==='night',brief=night||key==='day';
+ const edition=rowsFor(key);
+ const {from,until,input}=edition;
+ const rows=key==='five'?topFive(edition):key==='since'?edition.rows.filter(r=>stamp(r.item)>priorVisit):edition.rows;
+ const night=key==='night',brief=night||key==='day';
  const opts=[['day',tr('Destaques','Highlights','Destacados')],['night',tr('Madrugada','Overnight','Madrugada')],['timeline',tr('Linha do tempo','Timeline','Cronología')],['weather',tr('Comparar clima','Compare weather','Comparar clima')],['sources',tr('Fontes','Sources','Fuentes')]];
+ opts.splice(1,0,['five',tr('Top 5','Top 5','Top 5')]);
+ if(priorVisit>0&&priorVisit<visitStart)opts.splice(2,0,['since',tr('Desde sua visita','Since your visit','Desde tu visita')]);
  tabs.replaceChildren(...opts.map(([k,name])=>{
  const b=button(name,()=>{render(k);tabs.querySelector('[aria-pressed=true]').focus();track(k)});
  b.dataset.edition=k;b.setAttribute('aria-pressed',k===key);return b;
  }));
- list.replaceChildren();list.dataset.waiting=brief||key==='timeline'?(!rows.length?'yes':'no'):'no';
+ list.replaceChildren();list.dataset.waiting=(!state.updatedAt||!rows.length)&&!['weather','sources'].includes(key)?'yes':'no';
  summary.replaceChildren();actions.replaceChildren();transcript.open=false;
  for(const n of [audio,transcript,intro])n.style.display=brief?'':'none';
  if(key==='weather'){compare();return}
  if(key==='sources'){sources();return}
- const headline=night?tr('O mundo enquanto você dormia','While you slept','El mundo mientras dormías'):tr('Últimas 24 horas','Last 24 hours','Últimas 24 horas');
- summary.append(el('strong',headline),el('span',fullTime(from)+' — '+fullTime(until)+' · '+tr('hora local','local time','hora local')));
+ const published=state.sources.get('snapshot');
+ if(published&&(!published.ok||sourceFreshness(published).stale)){
+  summary.append(el('small',tr('Coleta de notícias atrasada','News update delayed','Actualización de noticias demorada')+' · '+(published.publishedAt?fullTime(Date.parse(published.publishedAt)):t('discover.empty'))));
+ }
+ const headline=key==='since'?tr('Desde sua visita · até 24 h','Since your visit · up to 24h','Desde tu visita · hasta 24 h'):night?tr('O mundo enquanto você dormia','While you slept','El mundo mientras dormías'):tr('Últimas 24 horas','Last 24 hours','Últimas 24 horas');
+ summary.append(el('strong',headline),el('span',fullTime(key==='since'?Math.max(priorVisit,from):from)+' — '+fullTime(until)+' · '+tr('hora local','local time','hora local')));
  if(rows.length){
+  if(key!=='five'&&key!=='since'){
   const bins=Array(12).fill(0);
   for(const r of rows)bins[Math.min(11,Math.floor(12*(stamp(r.item)-from)/Math.max(1,until-from)))]++;
   const chart=ui('div','','daily-chart');chart.setAttribute('aria-hidden','true');
   for(const n of bins){const i=ui('i');i.style.height=100*n/Math.max(...bins)+'%';i.style.opacity=n?'1':'.18';chart.append(i)}
   summary.append(chart,el('small',input.events.length+' '+tr('ocorrências','events','eventos')+' · '+(rows.length-input.events.length)+' '+tr('manchetes','headlines','titulares')+' · '+tr('registros disponíveis por intervalo','available records per interval','registros disponibles por intervalo')));
-  actions.append(button(tr('Modo TV','TV mode','Modo TV'),()=>showTV(key)));
+  }
+  if(key!=='five'&&key!=='since')actions.append(button(tr('Modo TV','TV mode','Modo TV'),()=>showTV(key)));
+  actions.append(button(tr('Surpreenda-me','Surprise me','Sorpréndeme'),()=>{
+    const live=new Set(rowsFor(key).rows.map(r=>r.item));
+    const pool=rows.filter(r=>live.has(r.item));
+    if(!pool.length)return render(key);
+    const r=pool[Math.floor(Math.random()*pool.length)];
+    if(r.event)discoveryOpenEvent(r.item);else discoveryOpenArticle(r.item);
+  }));
  }
  actions.append(button(t('discover.near'),()=>openDiscovery('near')),button(tr('Atualizar lista','Refresh list','Actualizar lista'),()=>render(key)));
  if(!rows.length){for(const n of [audio,transcript,intro])n.style.display='none';list.append(el('p',state.updatedAt?t('discover.empty'):t('sources.loading')));return}
@@ -187,6 +245,13 @@ window.smnmCard=(item,event)=>{
   }catch{feedback.textContent=tr('Não foi possível gerar o card.','Could not create card.','No se pudo crear la tarjeta.')}
   finally{share.disabled=false}
  });
+ const link=event&&state.events.some(e=>e.id===item.id)?location.origin+location.pathname+'?event='+encodeURIComponent(item.id):safeUrl(item.url);
+ if(link!=='#')tools.append(button(tr('Compartilhar link','Share link','Compartir enlace'),async()=>{
+  try{
+   if(navigator.share)await navigator.share({title:title(r),text:title(r),url:link});
+   else{await navigator.clipboard.writeText(link);feedback.textContent=tr('Link copiado','Link copied','Enlace copiado')}
+  }catch(e){if(e.name!=='AbortError')feedback.textContent=link}
+ }));
  tools.append(share);
  if(event&&item.source!=='COBERTURA JORNALÍSTICA MULTIFONTE'&&SmnmDiscovery.coordinate(item))tools.append(button(tr('Ver no mapa','Show on map','Ver en mapa'),()=>{
   track('show_map');dialog.close();window.dispatchEvent(new Event('smnm-show-map'));if(d('dialog').open)closeDiscovery();

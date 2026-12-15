@@ -1,0 +1,9 @@
+.smnm-logo{width:188px;height:auto;max-width:100%;display:block}
+@media(max-width:980px){.smnm-logo{width:148px}}
+@media(max-width:760px){
+ .method-brand,.brand{min-width:52px}
+ .smnm-logo{width:clamp(99px,31vw,148px)}
+ .method-brand .smnm-logo{width:36px;height:36px;background:url("favicon.svg?v=44") center/contain no-repeat}
+ .method-brand .smnm-logo>*{display:none}
+}
+#space-time{white-space:normal;overflow-wrap:anywhere}

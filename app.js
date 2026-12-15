@@ -108,12 +108,13 @@ function tableLast(raw) { if (!Array.isArray(raw) || !raw.length) return null; i
 function num(value) { return SmnmIntegrity.num(value); }
 function utcTimestamp(value) { return SmnmIntegrity.timestamp(value); }
 function sample(rows, maximum) { if (rows.length <= maximum) return rows; const step = rows.length / maximum; return Array.from({ length: maximum }, (_, index) => rows[Math.floor(index * step)]); }
-function kpScale(kp) { if (kp == null || kp < 5) return ['G0', t('kp.none')]; if (kp < 6) return ['G1', t('kp.minor')]; if (kp < 7) return ['G2', t('kp.moderate')]; if (kp < 8) return ['G3', t('kp.strong')]; if (kp < 9) return ['G4', t('kp.severe')]; return ['G5', t('kp.extreme')]; }
+function kpScale(kp) { if (kp == null) return ['—','—']; if (kp < 5) return ['G0', t('kp.none')]; if (kp < 6) return ['G1', t('kp.minor')]; if (kp < 7) return ['G2', t('kp.moderate')]; if (kp < 8) return ['G3', t('kp.strong')]; if (kp < 9) return ['G4', t('kp.severe')]; return ['G5', t('kp.extreme')]; }
 
 async function loadSnapshot() {
   try {
-    const next = await json(`data/snapshot.json?t=${Date.now()}`, 8000);
-    if(!SmnmIntegrity.recent(next.generatedAt,45*60000)||!Array.isArray(next.events))throw Error('Snapshot stale or invalid');
+    const next = SmnmIntegrity.bulletin(await json(`data/snapshot.json?t=${Date.now()}`, 15000));
+    if(!next)throw Error('Snapshot stale or invalid');
+    source('snapshot','SMNM',true,next.events.length,'',next.generatedAt,45*60000);
     next.events = next.events.filter(event=>SmnmIntegrity.event(event)).map(event => ({ ...event, timestamp: utcTimestamp(event.timestamp) }));
     state.snapshot = next;
     state.airQuality = next.airQuality || [];
@@ -123,23 +124,39 @@ async function loadSnapshot() {
     state.news = next.news || [];
     state.conflictNews = next.conflictNews || [];
     if (state.admin1.length) { rebuildNewsRegions(); rebuildConflictRegions(); }
+    if(!next.newsOnly){
     source('gdacs', 'GDACS', next.sources?.gdacs === 'fulfilled', next.events.filter(event => event.source === 'GDACS').length, t('sources.snapshot15'), next.generatedAt, 45 * 60000);
     source('tsunami', 'NOAA TSUNAMI', next.sources?.tsunamiPaaq === 'fulfilled' || next.sources?.tsunamiPheb === 'fulfilled', next.events.filter(event => /^NOAA PA|^NOAA PH/.test(event.source)).length, t('sources.activeOnly'), next.generatedAt, 45 * 60000);
     source('air', 'OPEN-METEO AR', state.airQuality.length > 0, state.airQuality.length, t('sources.grid15'), next.generatedAt, 45 * 60000);
     source('temperature-grid', state.temperatureGrid?.source || 'NOAA GFS', Boolean(state.temperatureGrid), state.temperatureGrid?.values?.filter(Number.isFinite).length || 0, '', state.temperatureGrid?.observedAt || null, 8 * 3600000);
+    }else{
+      for(const id of ['gdacs','tsunami','air','temperature-grid'])state.sources.delete(id);
+    }
     source('news-cache', 'GOOGLE NEWS RSS', state.news.length > 0, state.news.length, t('sources.newsCache'), next.generatedAt, 45 * 60000);
     source('conflict-media', 'GOOGLE NEWS / CONFLITOS', state.conflictNews.length > 0, state.conflictNews.length, t('sources.conflictMedia'), next.generatedAt, 45 * 60000);
-  } catch(error) { source('snapshot','SNAPSHOT ACTIONS',false,0,error.message,state.snapshot?.generatedAt,45*60000); }
+  } catch(error) {
+    const previous=state.snapshot;
+    if(previous&&!SmnmIntegrity.recent(previous.generatedAt,45*60000)){
+      state.snapshot=SmnmIntegrity.bulletin(previous);
+      state.news=state.snapshot?.news||[];state.conflictNews=state.snapshot?.conflictNews||[];
+      state.airQuality=[];state.temperatureGrid=null;
+      if(state.admin1.length){rebuildNewsRegions();rebuildConflictRegions()}
+    }
+    source('snapshot','SMNM',false,0,error.message,previous?.generatedAt,45*60000);
+  }
+  window.dispatchEvent(new Event('smnm-bulletin'));
 }
 
 function snapshotOnlyEvents() { return SmnmIntegrity.recent(state.snapshot?.generatedAt,45*60000)?(state.snapshot.events||[]).filter(event=>SmnmIntegrity.event(event)&&(event.source==='GDACS'||/^NOAA PA|^NOAA PH/.test(event.source)||event.source==='COBERTURA JORNALÍSTICA MULTIFONTE')):[]; }
 function dedupeEvents(events) { return [...new Map(events.map(event => [event.id, event])).values()]; }
 
 let worldRequest=null;
-async function loadWorld(){
+async function loadWorld(bulletinReady){
  if(worldRequest)return worldRequest;
  worldRequest=(async()=>{
-  const tasks=await Promise.allSettled([json(API.usgs),json(API.eonet)]), now=Date.now(),checkedAt=new Date(now).toISOString();
+  const feeds=Promise.allSettled([json(API.usgs),json(API.eonet)]);
+  await bulletinReady;
+  const tasks=await feeds, now=Date.now(),checkedAt=new Date(now).toISOString();
   const previous=state.events,events=[...snapshotOnlyEvents()];
   const quakeRows=feature=>{
     const p=feature?.properties||{},c=feature?.geometry?.coordinates||[],m=num(p.mag),timestamp=utcTimestamp(p.time);
@@ -197,15 +214,29 @@ async function loadIss() {
   if(state.showIss&&!state.temperatureOnly)renderGlobeData();
 }
 
+function spaceTimes(){
+ const s=state.space;
+ return [['Kp',s.time],['Bz',s.bzTime],['km/s',s.windTime]].map(([k,v])=>k+' '+fmtTime(v,true)).join(' · ');
+}
 async function loadSpace() {
   const results = await Promise.allSettled([json(API.kp), json(API.mag), json(API.plasma), json(API.aurora, 25000)]);
   const kpRow = results[0].status === 'fulfilled' ? tableLast(results[0].value) : null;
   const magRow = results[1].status === 'fulfilled' ? tableLast(results[1].value) : null;
   const plasmaRow = results[2].status === 'fulfilled' ? tableLast(results[2].value) : null;
-  let kp = num(kpRow?.Kp ?? kpRow?.kp), bz = num(magRow?.bz_gsm ?? magRow?.bz), wind = num(plasmaRow?.proton_speed ?? plasmaRow?.speed), time = kpRow?.time_tag || magRow?.time_tag || plasmaRow?.time_tag || new Date().toISOString();
-  if (kp == null && state.snapshot?.space) ({ kp, bz, wind, time } = state.snapshot.space);
-  state.space = { kp, bz, wind, time }; source('noaa-kp', 'NOAA KP', kp != null, kp == null ? 0 : 1, '', time, 30 * 60000); source('solar-wind', 'NOAA VENTO SOLAR', bz != null || wind != null, [bz, wind].filter(value => value != null).length, '', time, 30 * 60000);
-  const scale = kpScale(kp); $('#kp-value').textContent = kp == null ? '—' : kp.toFixed(1); $('#kp-scale').textContent = `${scale[0]} · ${scale[1]}`; $('#bz-value').textContent = bz == null ? '—' : bz.toFixed(1); $('#wind-value').textContent = wind == null ? '—' : Math.round(wind); $('#space-time').textContent = t('space.latest', { time: fmtTime(time, true) });
+  const backup=state.snapshot?.space;
+  const reading=(row,value,key)=>{
+    const live={value:num(value),at:utcTimestamp(row?.time_tag)};
+    const saved={value:num(backup?.[key]),at:utcTimestamp(backup?.[key+'Time'] || (key==='kp'?backup?.time:null))};
+    return [live,saved].filter(x=>x.value!=null&&x.at&&Date.parse(x.at)<=Date.now()+60000)
+      .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0]||{value:null,at:null};
+  };
+  const K=reading(kpRow,kpRow?.Kp??kpRow?.kp,'kp'),B=reading(magRow,magRow?.bz_gsm??magRow?.bz,'bz'),W=reading(plasmaRow,plasmaRow?.proton_speed??plasmaRow?.speed,'wind');
+  const kp=K.value,bz=B.value,wind=W.value,time=K.at;
+  state.space={kp,bz,wind,time,bzTime:B.at,windTime:W.at};
+  source('noaa-kp','NOAA KP',kp!=null,Number(kp!=null),'',K.at,30*60000);
+  source('solar-wind','NOAA VENTO SOLAR',wind!=null,Number(wind!=null),'',W.at,30*60000);
+  source('noaa-bz','NOAA Bz',bz!=null,Number(bz!=null),'',B.at,30*60000);
+  const scale = kpScale(kp); $('#kp-value').textContent = kp == null ? '—' : kp.toFixed(1); $('#kp-scale').textContent = `${scale[0]} · ${scale[1]}`; $('#bz-value').textContent = bz == null ? '—' : bz.toFixed(1); $('#wind-value').textContent = wind == null ? '—' : Math.round(wind); $('#space-time').textContent = spaceTimes();
   if (results[3].status === 'fulfilled') {
     const raw = results[3].value;
     state.aurora = (raw.coordinates || []).flatMap(point => { const rawLon = num(point[0]), lat = num(point[1]), intensity = num(point[2]); if (rawLon == null || lat == null || intensity == null || intensity < 3) return []; const lon = rawLon > 180 ? rawLon - 360 : rawLon; return Math.abs(Math.round(lat)) % 2 || Math.abs(Math.round(lon)) % 2 ? [] : [{ lat, lon, intensity }]; });
@@ -1290,7 +1321,7 @@ function refreshLanguageUI() {
   if (!state.showRegions) $('#region-status').textContent = t('status.regionsOff'); else if (state.selectedRegion) $('#region-status').textContent = t('layer.regionSelected', { name: regionName(state.selectedRegion).toUpperCase() }); else $('#region-status').textContent = t('layer.regionsCount', { count: state.newsRegions.length });
   if (!state.showConflicts) $('#conflict-status').textContent = t('status.conflictsOff'); else $('#conflict-status').textContent = state.conflictRegions.length ? t('layer.conflictsCount', { count: state.conflictRegions.length }) : t('layer.conflictsEmpty');
   toggleSatellite(state.showSatellite); renderSources(); renderAll(); clock();
-  if (state.space) { const scale = kpScale(state.space.kp); $('#kp-scale').textContent = `${scale[0]} · ${scale[1]}`; $('#space-time').textContent = t('space.latest', { time: fmtTime(state.space.time, true) }); }
+  if (state.space) { const scale = kpScale(state.space.kp); $('#kp-scale').textContent = `${scale[0]} · ${scale[1]}`; $('#space-time').textContent = spaceTimes(); }
   $('#notification-button').textContent = state.notificationsReady ? t('notifications.active') : t('intel.notifications');
   updateMyWorldButton(); if ($('#my-world-dialog')?.open) renderMyWorld(); updateEventFavoriteButton();
 }
@@ -1344,5 +1375,5 @@ function bind() {
 }
 function clock() { const now = new Date(); $('#utc-clock').textContent = now.toLocaleString(window.i18n.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }).toUpperCase() + ' UTC'; if (state.updatedAt) $('#sync-age').textContent = t('system.sync', { time: timeAgo(state.updatedAt) }); }
 async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || temperatureVisible()) renderGlobeData(); }
-async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); initVisuals(); toggleSatellite(state.showSatellite); await loadSnapshot(); if (state.showConflicts) void loadAdmin1({silent:true}).then(()=>state.view==='map'?scheduleMapOverlays():renderGlobeData()); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight && state.view==="globe" && !document.hidden) renderGlobeData(); }, 60000); }
+async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); initVisuals(); toggleSatellite(state.showSatellite); const bulletinReady=loadSnapshot(); if (state.showConflicts) void loadAdmin1({silent:true}).then(()=>state.view==='map'?scheduleMapOverlays():renderGlobeData()); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(bulletinReady), loadIss(), bulletinReady.then(loadSpace)]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight && state.view==="globe" && !document.hidden) renderGlobeData(); }, 60000); }
 start();
