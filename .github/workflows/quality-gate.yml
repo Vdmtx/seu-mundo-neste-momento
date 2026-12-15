@@ -11,7 +11,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,10 @@ jobs:
         run: node scripts/validate-site.mjs
       - name: Testar seleção térmica e verificação pós-publicação
         run: node --test scripts/reliability.test.mjs scripts/brazil-news.test.mjs scripts/municipal-news.test.mjs scripts/iss-photos.test.mjs scripts/media-feeds.test.mjs
+      - name: Instalar teste Chromium real (fora do artefato)
+        run: npm install --prefix "$RUNNER_TEMP/smnm-browser" --no-save --no-package-lock playwright@1.55.0
+      - name: Testar marcadores 3D com mouse e toque no navegador
+        run: node scripts/browser-globe.mjs
       - name: Verificar fontes reais de mídia e NASA (diagnóstico sem publicação)
         run: node scripts/live-media-smoke.mjs
       - name: Validar automação térmica

@@ -80,7 +80,7 @@ test('modo Só temperatura limpa as esferas e outras sobreposições, sem altera
   const controls = { '#temperature-toggle': {}, '#temperature-status': {}, '#temperature-only-button': { setAttribute() {} } };
   let removed = 0;
   const context = vm.createContext({
-    state, globe, map: null, mapMarkers: [{ remove: () => removed++ }], $: key => controls[key], t: key => key, airColor: () => '#666', severityColors: {},
+    state, globe, renderGlobeMarkers: rows => { layers.htmlElementsData = rows; }, map: null, mapMarkers: [{ remove: () => removed++ }], $: key => controls[key], t: key => key, airColor: () => '#666', severityColors: {},
     updateGlobeTexture() {}, auroraGlobeSurface: () => [], terminatorPath: () => 'terminator',
     toggleSatellite() {}, loadTemperature() {}, filteredEvents: () => [ev], clusterGlobeEvents: e => e, displayEventTitle: () => '',
   });
@@ -134,7 +134,7 @@ test('3D HTML markers receive pointer events and dispatch every marker category'
  const ctx=vm.createContext({document,state,symbolSvg:()=>'<svg></svg>',symbolKind:p=>p.kind,symbolLabel:p=>p,
    globe:{pointOfView:()=>actions.push('zoom')},renderGlobeData:()=>actions.push('render'),
    selectEvent:id=>actions.push('event:'+id),selectConflictRegion:p=>actions.push('conflict:'+p.id),selectRegion:p=>actions.push('region:'+p.id),
-   openIssPanel:()=>actions.push('iss'),loadWeather:()=>actions.push('weather')});
+   openIssPanel:()=>actions.push('iss'),openNewsPreview:()=>actions.push('news'),loadWeather:()=>actions.push('weather')});
  vm.runInContext(app.slice(app.indexOf('function activateGlobePoint('),app.indexOf('function currentTheme(')),ctx);
  for(const [point,expected] of [
    [{id:'e',eventId:'e',kind:'event'},'event:e'],[{id:'c',kind:'conflict-media'},'conflict:c'],

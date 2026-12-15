@@ -591,3 +591,14 @@ html[data-theme="light"] .my-world-search input,html[data-theme="light"] .my-wor
   .manifesto { display: none; }
   .visual-shell { height: 76svh; min-height: 300px; }
 }
+
+/* A real DOM hit-test layer above WebGL, separate from the library's CSS2D renderer. */
+#globe[hidden],#map[hidden],#globe-marker-overlay[hidden]{display:none!important}
+#globe{z-index:3}
+#globe-marker-overlay{position:absolute;inset:0;z-index:12;pointer-events:none;overflow:hidden}
+#globe-marker-overlay .globe-map-symbol{position:absolute;width:44px;height:44px;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:auto;touch-action:manipulation}
+#globe-marker-overlay .globe-map-symbol svg{width:27px;height:27px;pointer-events:none}
+#globe-marker-overlay .globe-map-symbol.selected svg{width:33px;height:33px}
+#globe-marker-overlay .globe-map-symbol[hidden]{display:none!important}
+#globe-marker-overlay .globe-map-symbol> b{right:0;top:0}
+.visual-shell .temperature-legend,.visual-shell .legend,.visual-shell .coordinate-readout,.visual-shell .temperature-readout{pointer-events:none}

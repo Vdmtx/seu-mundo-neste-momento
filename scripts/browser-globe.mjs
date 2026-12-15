@@ -1,0 +1,61 @@
+// Real Chromium integration test: production HTML/CSS/JS + pinned Globe.GL + WebGL.
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(pathToFileURL(join(process.env.RUNNER_TEMP,'smnm-browser/node_modules/playwright/index.mjs')).href);
+const root=process.cwd(),mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml'};
+const server=createServer(async(req,res)=>{
+ try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const path=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!path.startsWith(root+'/')){res.writeHead(403);res.end();return;}const data=await readFile(path);res.writeHead(200,{'Content-Type':mime[extname(path)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+ browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ for(const touch of [false,true]){
+  const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1440,height:900},hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
+  await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||u.hostname==='unpkg.com'?route.continue():route.abort();});
+  await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
+  await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof Globe==='function'&&typeof L!=='undefined',{},{timeout:45000});
+  await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
+  await page.locator('#view-button').click();
+  await page.waitForFunction(()=>state.view==='globe'&&!!globe&&!!globe.renderer()?.getContext(),{},{timeout:20000});
+  const event={id:'browser-event',category:'floods',severity:'high',title:'Flood browser fixture',location:'Palmas, Tocantins',summary:'Browser test fixture',metric:'HIGH',timestamp:new Date().toISOString(),source:'GDACS',lat:-10.24,lon:-48.3558,url:'https://www.gdacs.org/'};
+  const article={title:'Enchente em Palmas (browser fixture)',url:'https://example.org/news',domain:'Browser fixture',language:'pt-BR',seendate:new Date().toISOString()};
+  const cases=[
+    {id:'browser-event',mode:'event',dialog:'#event-dialog',close:'#event-close'},
+    {id:'browser-region',mode:'region',dialog:'#news-dialog',close:'#news-close'},
+    {id:'browser-conflict',mode:'conflict',dialog:'#conflict-dialog',close:'#conflict-close'},
+    {id:'iss',mode:'iss',dialog:'#iss-dialog',close:'#iss-close'}
+  ];
+  for(const test of cases){
+    await page.evaluate(({test,event,article})=>{
+      Object.assign(state,{selected:null,selectedRegion:null,selectedConflict:null,events:[],newsRegions:[],conflictRegions:[],showRegions:false,showConflicts:false,showIss:false,iss:null});
+      if(test.mode==='event')state.events=[event];
+      if(test.mode==='region'){state.showRegions=true;state.newsRegions=[{id:test.id,kind:'region',name:'Tocantins',country:'Brazil',lat:event.lat,lon:event.lon,title:article.title,headline:article,articles:[article]}];}
+      if(test.mode==='conflict'){state.showConflicts=true;state.conflictRegions=[{id:test.id,kind:'conflict-media',location:'Region fixture',referenceType:'admin1',lat:event.lat,lon:event.lon,title:article.title,headline:article,articles:[article]}];}
+      if(test.mode==='iss'){state.showIss=true;state.iss={lat:event.lat,lon:event.lon,altitude:420,timestamp:new Date().toISOString()};}
+      globe.pointOfView({lat:event.lat,lng:event.lon,altitude:1.6},0);renderGlobeData();
+    },{test,event,article});
+    const marker=page.locator('#globe-marker-overlay [data-marker-id="'+test.id+'"]');
+    await marker.waitFor({state:'visible',timeout:15000});await marker.scrollIntoViewIfNeeded();
+    const hit=await marker.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.globe-map-symbol')===el;});
+    assert.equal(hit,true,test.id+' not top hit target');
+    if(touch)await marker.tap({timeout:12000});else await marker.click({timeout:12000});
+    await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
+    if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);}
+    await page.locator(test.close).click();
+    console.log((touch?'TOUCH':'MOUSE')+' PASS '+test.mode);
+  }
+  await page.evaluate(()=>{globe.pointOfView({lat:10.24,lng:131.6442,altitude:1.6},0);});
+  await page.waitForFunction(()=>document.querySelector('#globe-marker-overlay [data-marker-id="iss"]').hidden,{},{timeout:10000});
+  await page.locator('#view-button').click();
+  await page.waitForFunction(()=>state.view==='map'&&document.querySelector('#globe-marker-overlay').hidden);
+  assert.deepEqual(errors,[], 'uncaught browser errors');
+  console.log((touch?'TOUCH':'MOUSE')+' PASS back hemisphere + 2D switch');
+  await context.close();
+ }
+}finally{await browser?.close();server.close();}

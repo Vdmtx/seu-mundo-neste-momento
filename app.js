@@ -378,7 +378,7 @@ function activateGlobePoint(point) {
   if (point.clusterEvents?.length) { state.expandedGlobeCluster = point.id; globe?.pointOfView({ lat: point.lat, lng: point.lon, altitude: .72 }, 700); renderGlobeData(); return; }
   if (point.eventId) selectEvent(point.eventId);
   else if (point.kind === 'conflict-media') selectConflictRegion(point);
-  else if (point.kind === 'region') selectRegion(point);
+  else if (point.kind === 'region') { selectRegion(point); if(point.headline?.url)openNewsPreview(point.headline); }
   else if (point.kind === 'iss') openIssPanel();
   else loadWeather(point.lat, point.lon);
 }
@@ -398,8 +398,61 @@ function globeHtmlElement(point) {
   for (const name of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','dblclick']) {
     element.addEventListener(name, stopMarkerGesture, { passive: true });
   }
-  element.onclick = event => { event.preventDefault(); event.stopPropagation(); activateGlobePoint(point); };
+  element._smnmPoint = point;
+  element.onclick = event => { event.preventDefault(); event.stopPropagation(); activateGlobePoint(element._smnmPoint); };
   return element;
+}
+
+// Independent DOM overlay: the WebGL globe handles camera movement only.
+let globeMarkerFrame=0, globeMarkerSignature='', globeMarkersDirty=true;
+const globeMarkerElements=new Map();
+function renderGlobeMarkers(points){
+  const overlay=$('#globe-marker-overlay');
+  if(!overlay)return;
+  const next=new Set();
+  for(const point of points){
+    if(!Number.isFinite(point.lat)||!Number.isFinite(point.lon))continue;
+    const id=String(point.id||point.eventId||[point.kind,point.lat,point.lon].join(':'));
+    if(next.has(id))continue;next.add(id);
+    const signature=JSON.stringify([point.title,point.metric,point.location,point.color,point.selected,point.clusterEvents?.length,symbolKind(point)]);
+    let item=globeMarkerElements.get(id);
+    if(!item){const element=globeHtmlElement(point);element.dataset.markerId=id;overlay.append(element);item={element,signature};globeMarkerElements.set(id,item);}
+    else if(item.signature!==signature){
+      // Update in place, so periodic data refresh cannot remove the button during a touch.
+      const fresh=globeHtmlElement(point);
+      item.element.innerHTML=fresh.innerHTML;item.element.className=fresh.className;item.element.title=fresh.title;
+      item.element.setAttribute('aria-label',fresh.getAttribute('aria-label'));item.signature=signature;
+    }
+    item.element._smnmPoint=point;
+  }
+  for(const [id,item] of globeMarkerElements)if(!next.has(id)){item.element.remove();globeMarkerElements.delete(id);}
+  overlay.hidden=state.view!=='globe'||!next.size;
+  globeMarkersDirty=true;
+  if(state.view==='globe'&&!globeMarkerFrame)globeMarkerFrame=requestAnimationFrame(positionGlobeMarkers);
+}
+function positionGlobeMarkers(){
+  globeMarkerFrame=0;
+  if(!globe||state.view!=='globe')return;
+  const overlay=$('#globe-marker-overlay'),cam=globe.camera(),host=$('#globe');
+  if(!overlay||!cam||!host)return;
+  const {x:cx,y:cy,z:cz}=cam.position;
+  const width=host.clientWidth,height=host.clientHeight;
+  const q=cam.quaternion, signature=[cx,cy,cz,q.x,q.y,q.z,q.w,width,height,cam.zoom].join(',');
+  if(globeMarkersDirty||signature!==globeMarkerSignature){
+    globeMarkersDirty=false;globeMarkerSignature=signature;
+    const radius=globe.getGlobeRadius(),rr=radius*radius;
+    for(const {element} of globeMarkerElements.values()){
+      const p=element._smnmPoint, surface=globe.getCoords(p.lat,p.lon,0);
+      // Perspective horizon: reject the far side, rather than projecting invisible markers over the front.
+      const visible=cx*surface.x+cy*surface.y+cz*surface.z>rr*1.002;
+      const altitude=p.kind==='iss'?.075:p.selected?.055:.035;
+      const projected=visible?globe.getScreenCoords(p.lat,p.lon,altitude):null;
+      const onScreen=!!projected&&Number.isFinite(projected.x)&&Number.isFinite(projected.y)&&projected.x>=0&&projected.x<=width&&projected.y>=0&&projected.y<=height;
+      element.hidden=!onScreen;
+      if(onScreen){element.style.left=projected.x+'px';element.style.top=projected.y+'px';element.style.zIndex=p.selected?'4':p.kind==='iss'?'3':'1';}
+    }
+  }
+  globeMarkerFrame=requestAnimationFrame(positionGlobeMarkers);
 }
 
 function currentTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
@@ -439,7 +492,6 @@ function initGlobe() {
       .pointAltitude(point => point.kind === 'iss' ? .09 : point.kind === 'conflict-media' ? .045 : state.selected === point.id ? .07 : point.kind === 'event' ? .035 : .008).pointColor('color')
       .pointLabel(point => `<div class="globe-label"><span>${esc(point.metric || point.kind.toUpperCase())}</span><strong>${esc(point.title || '')}</strong><small>${esc(point.location || '')}</small></div>`)
       .onPointClick(activateGlobePoint).onGlobeClick(({ lat, lng }, event) => { if (event?.target?.closest?.('.globe-map-symbol')) return; renderCoordinate(lat, lng); loadWeather(lat, lng); })
-      .htmlLat('lat').htmlLng('lon').htmlAltitude(point => point.kind === 'iss' ? .075 : point.selected ? .055 : .035).htmlElement(globeHtmlElement).htmlTransitionDuration(0)
       .pathPoints('points').pathPointLat('lat').pathPointLng('lon').pathColor('color').pathStroke('stroke')
       .polygonGeoJsonGeometry('geometry').polygonCapColor('color').polygonSideColor(() => 'rgba(0,0,0,0)').polygonStrokeColor(() => null).polygonAltitude(cell => cell.altitude).polygonCapCurvatureResolution(2).polygonsTransitionDuration(0)
       .ringLat('lat').ringLng('lon').ringColor(point => point.color).ringMaxRadius(point => point.radius).ringPropagationSpeed(2).ringRepeatPeriod(1400);
@@ -451,7 +503,7 @@ function initGlobe() {
   }
 }
 
-function resizeGlobe() { const box = $('#globe').getBoundingClientRect(); if (globe) globe.width(box.width).height(box.height); }
+function resizeGlobe() { const box = $('#globe').getBoundingClientRect(); if (globe && box.width>0 && box.height>0) { globe.width(box.width).height(box.height); globeMarkersDirty=true; } }
 function tempColor(value) { if (value <= -25) return '#6d4dff'; if (value <= -10) return '#447dff'; if (value <= 0) return '#53c6ff'; if (value <= 10) return '#55e5c3'; if (value <= 20) return '#bddd4e'; if (value <= 30) return '#ffbc42'; if (value <= 38) return '#ff7043'; return '#e83e58'; }
 
 const temperatureStops = [[-55, [68, 45, 180]], [-35, [78, 91, 232]], [-20, [64, 153, 238]], [-5, [70, 205, 225]], [10, [75, 207, 166]], [20, [187, 218, 78]], [30, [255, 190, 66]], [40, [255, 103, 61]], [55, [205, 36, 75]]];
@@ -890,7 +942,8 @@ function renderGlobeData() {
     updateGlobeTexture();
     globe.pointsData(environmental);
     globe.polygonsData(auroraGlobeSurface());
-    globe.htmlElementsData(state.view === 'globe' ? iconPoints : []);
+    globe.htmlElementsData([]);
+    renderGlobeMarkers(state.view === 'globe' ? iconPoints : []);
     const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
