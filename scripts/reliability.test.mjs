@@ -103,12 +103,12 @@ test('modo Só temperatura limpa as esferas e outras sobreposições, sem altera
   assert.equal(controls['#temperature-toggle'].disabled, false);
 });
 
-test('no generic environmental circles; ISS and video hub controls are visible in stage',async()=>{
+test('no generic environmental circles or video hub; ISS and event media controls remain',async()=>{
   const {readFile}=await import('node:fs/promises');
   const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   assert.doesNotMatch(app,/L\.circleMarker\(/);
   const stage=html.slice(html.indexOf('class="stage-actions"'),html.indexOf('class="visual-shell"'));
-  assert.match(stage,/id="videos-stage-button"/);assert.match(stage,/id="iss-stage-button"/);
+  assert.doesNotMatch(stage,/id="videos-stage-button"/);assert.match(stage,/id="iss-stage-button"/);assert.match(html,/id="event-media-links"/);
   assert.match(html,/id="local-air-card"/);assert.match(app,/renderLocalAir\(lat,lon\)/);
 });

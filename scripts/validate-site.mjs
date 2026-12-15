@@ -216,8 +216,12 @@ async function validateSnapshot() {
   }
   if (requireGeneratedSnapshot || snapshot.mediaFeedStatus !== undefined) {
     assert(snapshot.mediaFeedStatus && Object.keys(snapshot.mediaFeedStatus).length === 8,'snapshot: status de fontes audiovisuais ausente');
-    assert(Array.isArray(snapshot.mediaVideos)&&snapshot.mediaVideos.length<=90,'snapshot: catálogo de vídeos inválido');
-    for(const v of snapshot.mediaVideos||[])assert(/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(v.url)&&validDate(v.published)&&v.source,'snapshot: vídeo do catálogo inválido');
+    assert(snapshot.eventCoverage && typeof snapshot.eventCoverage==='object','snapshot: cobertura por ocorrência ausente');
+    const ids=new Set(snapshot.events.map(e=>e.id));
+    for(const [id,row] of Object.entries(snapshot.eventCoverage||{})){
+      assert(ids.has(id)&&Array.isArray(row.videos)&&row.videos.length<=3&&Array.isArray(row.reports)&&row.reports.length<=3,'snapshot: cobertura sem ocorrência válida');
+      for(const v of row.videos||[])assert(/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(v.url)&&validDate(v.published)&&v.source,'snapshot: vídeo inválido');
+    }
     for (const article of [...(snapshot.news||[]),...(snapshot.brazilNews||[]),...(snapshot.conflictNews||[])]) {
       assert(Array.isArray(article.relatedVideos)&&article.relatedVideos.length<=3,'snapshot: vídeos associados inválidos');
       assert(Array.isArray(article.relatedReports)&&article.relatedReports.length<=3,'snapshot: matérias associadas inválidas');

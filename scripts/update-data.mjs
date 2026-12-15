@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
 import { municipalHighlights } from './municipal-news.mjs';
 import { loadIssPhotos } from './iss-photos.mjs';
-import { collectMediaFeeds, matchCoverage } from './media-feeds.mjs';
+import { collectMediaFeeds, matchCoverage, matchEventCoverage } from './media-feeds.mjs';
 import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
@@ -357,12 +357,13 @@ function enrichCoverage(article){
 const enrichedBrazil = brazilNews.articles.map(enrichCoverage);
 const cityHighlights = municipalHighlights(enrichedBrazil, municipalities);
 const issPhotoData = await issPhotoTask;
+const eventCoverage = Object.fromEntries(events.map(event=>[event.id,{videos:matchEventCoverage(event,mediaFeeds.videos),reports:matchEventCoverage(event,mediaFeeds.news)}]).filter(([,row])=>row.videos.length||row.reports.length));
 const snapshot = {
   issPhotos: issPhotoData.photos,
   issPhotoStatus: issPhotoData.status,
   brazilCityHighlights: cityHighlights,
   mediaFeedStatus: mediaFeeds.status,
-  mediaVideos: [...new Map(mediaFeeds.videos.map(v=>[v.id,v])).values()].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,90),
+  eventCoverage,
   brazilNews: enrichedBrazil,
   brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),

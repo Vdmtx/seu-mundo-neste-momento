@@ -1007,7 +1007,7 @@ function bind() {
   $('#theme-button').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   $('#priority-toggle').onchange = event => { state.priority = event.target.checked; state.selected = null; renderAll(); };
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
-  $('#iss-stage-button').onclick = openIssPanel; $('#videos-stage-button').onclick = openVideoHub; $('#videos-close').onclick = () => $('#videos-dialog').close(); $('#videos-dialog').addEventListener('close',()=>$('#videos-list').replaceChildren());
+  $('#iss-stage-button').onclick = openIssPanel;
   $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = event => { state.showIssTrail = event.target.checked; renderGlobeData(); };
   $('#iss-video-button').onclick = startIssVideo; $('#iss-dialog').addEventListener('close', stopIssVideo);
   for(const id of ['event-dialog','conflict-dialog','news-dialog']) $( '#'+id ).addEventListener('close',event=>event.currentTarget.querySelectorAll('iframe.report-player').forEach(frame=>frame.remove()));

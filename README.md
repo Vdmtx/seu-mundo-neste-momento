@@ -83,3 +83,5 @@ Feeds Atom públicos de TV Jovem Record (TO), TV Brasil, Jornalismo TV Cultura, 
 
 
 Correção de visualização: removidas as esferas ambientais do globo e os marcadores circulares de qualidade do ar do mapa. Os dados AQI/PM2.5 são exibidos ao selecionar uma coordenada, com distância da grade e aviso de estimativa. Botões VÍDEOS e ISS / NASA diretamente na barra principal do mapa. Catálogo recente de vídeos independente da associação editorial. O workflow aguarda o artefato aparecer na API de Actions antes da publicação e verifica também os arquivos públicos de interface e mídia após publicar.
+
+Correção editorial: removida a central genérica de vídeos. A ficha aberta pelo marcador mostra somente vídeos associados ao ID do evento, com filtros de localidade explícita, categoria e tempo; para terremotos, magnitude compatível. A busca externa é identificada como alternativa, nunca como vídeo encontrado. Conflitos permanecem referências jornalísticas regionais, sem coordenadas táticas. A associação por metadados não certifica o local exato da filmagem.

@@ -73,3 +73,33 @@ export async function collectMediaFeeds(fetcher=fetchText,now=Date.now()){
  await Promise.all(tasks.map(async task=>{try{const rows=task.parse(await fetcher(task.url));(task.kind==='video'?videos:news).push(...rows);status[task.key]={status:'fulfilled',count:rows.length};}catch{status[task.key]={status:'rejected',count:0};}}));
  return {videos,news,status};
 }
+
+
+// Match reports to the incident itself, not the nearest administrative centroid.
+const eventTopics={earthquakes:/\b(?:terremotos?|earthquakes?|quakes?|sismos?)\b/,wildfires:/\b(?:incendios?|queimadas|wildfires?|forest fires?|fires?)\b/,storms:/\b(?:tempestades?|storms?|ciclones?|cyclones?|tornado|typhoon|furacao|hurricane)\b/,volcanoes:/\b(?:vulcao|vulcanica|volcano|volcanic|eruption|erupcao)\b/,floods:/\b(?:enchentes?|inundac(?:ao|oes)|alagamentos?|floods?|flooding)\b/,landslides:/\b(?:deslizamentos?|landslides?|mudslides?)\b/,damFailures:/\b(?:barragem|dam collapse|dam failure)\b/,tsunamis:/\btsunamis?\b/};
+const vagueLocation=/^(?:local nao informado|unknown location|pacifico|pacific|atlantic|atlantico|alaska|oceano|ocean|brazil|brasil|united states|eua|world|global|offshore|near coast|coast|country|regiao|region|islands?)$/;
+export function eventLocality(event){
+ let raw=String(event.location||'').split(/[,·]/)[0].trim();
+ raw=raw.replace(/^\d+(?:\.\d+)?\s*km\s+(?:[NSEW]{1,3}\s+)?(?:of|de)\s+/i,'').replace(/^(?:wildfire|fire|flood|volcano|tropical cyclone|tropical storm|hurricane|typhoon|incendio|inundacao|vulcao|storm)\s*[-: ]+\s*/i,'').replace(/\s+(?:wildfire|forest fire|fire|flood|volcano|eruption|storm)$/i,'').trim();
+ const name=norm(raw);
+ if(name.length<4||vagueLocation.test(name)||/\b(?:ocean|oceano|offshore|region|regiao|sea|mar|coast|costa|pacifico|pacific|atlantico|atlantic|caribe|caribbean)\b/.test(name)||/^\d+$/.test(name))return null;
+ return name;
+}
+export function matchEventCoverage(event,candidates,now=Date.now()){
+ const topic=eventTopics[event.category],place=eventLocality(event),when=Date.parse(event.timestamp);
+ if(!topic||!place||!Number.isFinite(when)||when>now+900000)return [];
+ // An open volcano/fire may have old observation dates: only recent reports, with a bounded window.
+ return (candidates||[]).filter(row=>{
+   const published=Date.parse(row.published||row.seendate),title=norm(row.title);
+   if(!recent(row.published||row.seendate,now)||published<when-6*3600000||published>when+48*3600000)return false;
+   if(!topic.test(title)||!entity(title,place))return false;
+   if(event.category==='earthquakes'){
+     const expected=Number(String(event.metric||'').match(/\d+(?:\.\d+)?/)?.[0]);
+     const magnitude=title.match(/\b(?:magnitude|magnitud|m)\s+(\d+)(?:\s+(\d))?\b/);
+     if(magnitude&&Number.isFinite(expected)&&Math.abs(Number(magnitude[1]+'.'+(magnitude[2]||'0'))-expected)>.25)return false;
+     // Earthquake reports without magnitude cannot distinguish repeated shocks.
+     if(!magnitude)return false;
+   }
+   return true;
+ }).sort((a,b)=>Date.parse(b.published||b.seendate)-Date.parse(a.published||a.seendate)).slice(0,3);
+}

@@ -31,13 +31,16 @@ function videoLinks(container,articles,query){
     }
     if(found.size>=3)break;
   }
-  if(!found.size)mediaText(container,t('media.noVideo'));
+  if(!found.size)mediaText(container,t('media.noEventVideo'));
   if(query)mediaLink(container,t('media.videoSearch'),mediaSearchUrl(query+' '+t('media.reportQuery')));
 }
 function renderEventMedia(event,articles){
   const container=$('#event-media-links');container.replaceChildren();
   const query=displayEventTitle(event)+' '+event.location;
-  videoLinks(container,articles,query);
+  const coverage=state.snapshot?.eventCoverage?.[event.id];
+  // A related headline from the broader region cannot establish that a video depicts this occurrence.
+  videoLinks(container,[{relatedVideos:coverage?.videos||[]}],query);
+  for(const report of coverage?.reports||[]) { mediaLink(container,report.source+' · '+report.title+' · '+fmtTime(report.published,true),report.url); if(report.excerpt)mediaText(container,t('media.sourceExcerpt')+' '+report.excerpt); }
   const official=/^(USGS|NASA EONET|GDACS|NOAA )/.test(event.source||'');
   const natural=['earthquakes','wildfires','storms','volcanoes','floods','landslides','damFailures','tsunamis'].includes(event.category);
   if(official&&natural&&Number.isFinite(event.lat)&&Number.isFinite(event.lon)){
@@ -57,7 +60,7 @@ function renderEventMedia(event,articles){
 function renderConflictMedia(point){
   const container=$('#conflict-media-links');container.replaceChildren();
   // Only public editorial reports; never camera searches or tactical coordinates for conflicts.
-  videoLinks(container,point.articles,(point.headline?.title||'')+' '+point.location);
+  videoLinks(container,point.headline?[point.headline]:[],(point.headline?.title||'')+' '+point.location);
   mediaText(container,t('media.conflictNote'));
 }
 function renderNewsMedia(article){
@@ -128,17 +131,3 @@ function renderIssPhotoGrid(){
   }
 }
 
-function openVideoHub(){
-  const container=$('#videos-list');container.replaceChildren();
-  const lang=selectedNewsLanguage(),now=Date.now();
-  const rows=(state.snapshot?.mediaVideos||[]).filter(v=>directVideoUrl(v.url)&&v.source&&v.title&&Number.isFinite(Date.parse(v.published))&&Date.parse(v.published)<=now+900000&&now-Date.parse(v.published)<=48*3600000);
-  const preferred=rows.filter(v=>v.language===lang),other=rows.filter(v=>v.language!==lang);
-  if(!rows.length)mediaText(container,t('media.videoHubEmpty'));
-  for(const v of [...preferred,...other].slice(0,24)){
-    const section=document.createElement('section');section.className='video-hub-item';
-    const title=document.createElement('strong');title.textContent=v.title;section.append(title);
-    mediaText(section,v.source+' · '+fmtTime(v.published,true)+' · '+v.language);
-    videoLinks(section,[{relatedVideos:[v]}],null);container.append(section);
-  }
-  const dialog=$('#videos-dialog');if(!dialog.open)dialog.showModal();
-}
