@@ -112,3 +112,15 @@ test('no generic environmental circles or video hub; ISS and event media control
   assert.doesNotMatch(stage,/id="videos-stage-button"/);assert.match(stage,/id="iss-stage-button"/);assert.match(html,/id="event-media-links"/);
   assert.match(html,/id="local-air-card"/);assert.match(app,/renderLocalAir\(lat,lon\)/);
 });
+
+test('Windy uses selected coordinates and rejects missing or invalid positions',async()=>{
+ const {readFile}=await import('node:fs/promises');const vm=await import('node:vm');
+ const src=await readFile(new URL('../media-context.js',import.meta.url),'utf8');
+ const block=src.slice(src.indexOf('function cameraDirectory('),src.indexOf('function cameraLinksAt('));
+ const c=vm.createContext({state:{snapshot:{eventCoverage:{},events:[],brazilCityHighlights:[]}}});vm.runInContext(block,c);
+ assert.equal(vm.runInContext('cameraDirectory(-10.24,-48.3558)',c),'https://www.windy.com/-Webcams/webcams?webcams,-10.240000,-48.355800,12,d:picker');
+ assert.equal(vm.runInContext('cameraDirectory(91,0)',c),null);
+ assert.equal(vm.runInContext('cameraDirectory(null,0)',c),null);
+ assert.equal(vm.runInContext("cameraArticleLocation({url:'https://example.org/a'})",c),null);
+ assert.equal(vm.runInContext("cameraArticleLocation({topic:'conflict-media'})",c),null);
+});

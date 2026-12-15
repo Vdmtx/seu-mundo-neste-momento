@@ -14,7 +14,40 @@ function directVideoUrl(url){
     if(/^[A-Za-z0-9_-]{11}$/.test(id||''))return 'https://www.youtube.com/watch?v='+id;
   }catch{}return null;
 }
-function cameraDirectory(lat,lon){const url=new URL('https://www.windy.com/-Webcams/webcams');url.searchParams.set('lat',lat);url.searchParams.set('lon',lon);url.searchParams.set('zoom','8');return url.href;}
+function cameraDirectory(lat,lon,zoom=12){
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  // Windy uses a comma-separated map-state query, not lat=...&lon=....
+  return 'https://www.windy.com/-Webcams/webcams?webcams,'+lat.toFixed(6)+','+lon.toFixed(6)+','+zoom+',d:picker';
+}
+function cameraEventAllowed(event){
+  return !!event&&/^(USGS|NASA EONET|GDACS|NOAA )/.test(event.source||'')&&['earthquakes','wildfires','storms','volcanoes','floods','landslides','damFailures','tsunamis'].includes(event.category)&&!!cameraDirectory(event.lat,event.lon);
+}
+function cameraArticleLocation(article){
+  if(!article||article.topic==='conflict-media'||article.brCategory==='security')return null;
+  const matches=Object.entries(state.snapshot?.eventCoverage||{}).filter(([,v])=>(v.reports||[]).some(r=>r.url===article.url));
+  if(matches.length===1){
+    const event=(state.snapshot?.events||[]).find(e=>e.id===matches[0][0]);
+    if(cameraEventAllowed(event))return {lat:event.lat,lon:event.lon,location:event.location,approx:false};
+  }
+  const cities=(state.snapshot?.brazilCityHighlights||[]).filter(c=>['natural','fire','accident'].includes(c.category)&&(c.articles||[]).some(a=>a.url===article.url)&&cameraDirectory(c.lat,c.lon));
+  if(cities.length===1)return {lat:cities[0].lat,lon:cities[0].lon,location:cities[0].name+' · '+cities[0].uf,approx:true};
+  return null;
+}
+function setCameraLink(location){
+  const link=$('#camera-link');
+  const url=location&&cameraDirectory(location.lat,location.lon,location.approx?10:12);
+  link.hidden=!url;
+  if(!url){link.removeAttribute('href');return;}
+  link.href=url;
+  link.textContent=t(location.approx?'media.cameraMunicipal':'media.cameraAtPoint')+' · '+location.lat.toFixed(4)+', '+location.lon.toFixed(4);
+}
+function cameraLinksAt(container,location){
+  const url=location&&cameraDirectory(location.lat,location.lon,location.approx?10:12);
+  if(!url){mediaText(container,t('media.cameraNoLocation'));return;}
+  mediaLink(container,t(location.approx?'media.cameraMunicipal':'media.cameraAtPoint')+' · '+location.lat.toFixed(4)+', '+location.lon.toFixed(4),url);
+  mediaText(container,t(location.approx?'media.cameraMunicipalNote':'media.cameraPointNote'));
+  mediaText(container,t('media.cameraNote'));
+}
 function videoLinks(container,articles,query){
   const found=new Set();
   for(const v of (articles||[]).flatMap(a=>a.relatedVideos||[])){
@@ -52,8 +85,7 @@ function renderEventMedia(event,articles){
     if(event.category==='volcanoes'&&/yellowstone/.test(place))mediaLink(container,'USGS · Yellowstone Lake · '+t('media.cameraIdentified'),'https://www.usgs.gov/media/webcams/webcam-yellowstone-lake');
     if(event.category==='volcanoes'&&/yellowstone/.test(place))mediaLink(container,'USGS · Biscuit Basin · '+t('media.cameraIdentified'),'https://www.usgs.gov/media/webcams/biscuit-basin-webcam-0');
     if(event.category==='volcanoes'&&/reykjanes|fagradalsfjall|grindavik|sundhnuk/.test(place))mediaLink(container,'Visit Reykjanes · '+t('media.cameraSource'),'https://www.visitreykjanes.is/en/volcano-eruption/eruption-information-everything-you-need-to-know/webcams-from-the-eruption-site');
-    mediaLink(container,t('media.cameraSearch'),cameraDirectory(event.lat,event.lon));
-    mediaText(container,t('media.cameraNote'));
+    cameraLinksAt(container,{lat:event.lat,lon:event.lon,location:event.location,approx:false});
   }else mediaText(container,t('media.noCamera'));
   renderTranslationControl($('#event-translation'),event.summary, event.source==='USGS'||event.source==='NASA EONET'||event.source==='GDACS'||/^NOAA /.test(event.source)?null:'pt',true);
 }
@@ -72,7 +104,7 @@ function renderNewsMedia(article){
   if(!reports.length)mediaText(reportList,t('media.noMoreContext'));
   if(article.publisherUrl)mediaLink(container,t('media.publisher'),article.publisherUrl);
   videoLinks(container,[article],article.title+' '+(article.domain||''));
-  mediaText(container,t('media.noCamera'));
+  if(article.topic==='conflict-media'||article.brCategory==='security')mediaText(container,t('media.conflictNote'));else cameraLinksAt(container,cameraArticleLocation(article));
   const sourceText=[article.title,...reports.map(r=>r.excerpt||r.title)].filter(Boolean).join('\n\n');
   renderTranslationControl($('#news-translation'),sourceText,article.language==='pt-BR'?'pt':article.language,false);
 }
