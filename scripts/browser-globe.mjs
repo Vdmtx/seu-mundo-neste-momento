@@ -20,7 +20,7 @@ try{
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
   await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||u.hostname==='unpkg.com'?route.continue():route.abort();});
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
-  await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof Globe==='function'&&typeof L!=='undefined',{},{timeout:45000});
+  await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof L!=='undefined',{},{timeout:45000});
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
   assert.equal(await page.locator('.sources-block').isVisible(),false);
   assert.equal(await page.locator('#map-filters').getAttribute('open'),null);
@@ -31,6 +31,23 @@ try{
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),false);
   console.log(name+' PASS citizen/advanced switching and persistence');
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
+  assert.ok(await page.evaluate(()=>typeof Globe==='undefined'&&!document.querySelector('script[src*="globe.gl"]')));
+  if(touch){
+   assert.ok(await page.evaluate(()=>!map.dragging.enabled()&&getComputedStyle(document.querySelector('#map')).touchAction==='pan-y'));
+   await page.locator('#map-pan').tap();
+   assert.ok(await page.evaluate(()=>map.dragging.enabled()));
+   await page.locator('#map-pan').tap();
+  }
+  await page.locator('#map-expand').click();
+  await page.waitForFunction(()=>map.dragging.enabled()&&Math.abs(map.getSize().y-document.querySelector('#map').clientHeight)<2&&document.querySelector('#map').clientHeight>=innerHeight-95);
+  assert.ok(await page.locator('#map-frame').evaluate(n=>n.scrollWidth<=n.clientWidth+2));
+  await page.locator('#map-expand').click();
+  const lite=page.locator('#map-lite');
+  const initialLite=await lite.getAttribute('aria-pressed');
+  await lite.click();assert.notEqual(await lite.getAttribute('aria-pressed'),initialLite);
+  await lite.click();assert.equal(await lite.getAttribute('aria-pressed'),initialLite);
+  await page.waitForFunction(()=>Math.abs(map.getSize().y-document.querySelector('#map').clientHeight)<2);
+  console.log(name+' PASS adaptive sizing, pan and page controls, lite toggle, 3D deferred');
   await page.locator('#view-button').click();
   await page.waitForFunction(()=>state.view==='globe'&&!!globe&&!!globe.renderer()?.getContext(),{},{timeout:20000});
   const event={id:'browser-event',category:'floods',severity:'high',title:'Flood browser fixture',location:'Palmas, Tocantins',summary:'Browser test fixture',metric:'HIGH',timestamp:new Date().toISOString(),source:'GDACS',lat:-10.24,lon:-48.3558,url:'https://www.gdacs.org/'};
