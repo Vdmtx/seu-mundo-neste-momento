@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
+import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const root = process.cwd();
 const errors = [];
@@ -191,6 +192,19 @@ async function validateSnapshot() {
     assert(supportedLanguages.includes(article.language), `snapshot.news[${index}]: idioma inválido`);
     assert(/^https?:\/\//i.test(article.url || ''), `snapshot.news[${index}]: URL inválida`);
     assert(validDate(article.seendate), `snapshot.news[${index}]: horário inválido`);
+  }
+  if (requireGeneratedSnapshot || snapshot.brazilNews !== undefined) {
+    assert(Array.isArray(snapshot.brazilNews), 'snapshot: notícias brasileiras ausentes ou inválidas');
+    const counts = {};
+    for (const article of Array.isArray(snapshot.brazilNews) ? snapshot.brazilNews : []) {
+      assert(Object.hasOwn(BRAZIL_STATES, article.brState), 'snapshot: UF inválida');
+      assert(['hazmat','health','natural','fire','accident','security'].includes(article.brCategory), 'snapshot: categoria regional inválida');
+      assert(article.language === 'pt-BR' && /^https:\/\//i.test(article.url || '') && validDate(article.seendate), 'snapshot: metadados regionais inválidos');
+      counts[article.brState] = (counts[article.brState] || 0) + 1;
+      assert(counts[article.brState] <= 5, 'snapshot: limite regional excedido');
+      assert(!('lat' in article) && !('lon' in article), 'snapshot: notícia regional não deve inventar coordenadas');
+    }
+    for (const code of Object.keys(BRAZIL_STATES)) assert(['fulfilled','rejected'].includes(snapshot.brazilNewsSources?.[code]), 'snapshot: estado da fonte ausente: ' + code);
   }
   pass(`${snapshot.events?.length || 0} ocorrências e camadas ambientais verificadas`);
 }

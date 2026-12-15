@@ -690,6 +690,15 @@ function recentNews() {
   const language = selectedNewsLanguage();
   return state.news.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now + 15 * 60000 && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
 }
+const brazilStateCodes = {acre:'AC',alagoas:'AL',amapa:'AP',amazonas:'AM',bahia:'BA',ceara:'CE',federal:'DF','distrito federal':'DF','espirito santo':'ES',goias:'GO',maranhao:'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG',para:'PA',paraiba:'PB',parana:'PR',pernambuco:'PE',piaui:'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS',rondonia:'RO',roraima:'RR','santa catarina':'SC','sao paulo':'SP',sergipe:'SE',tocantins:'TO'};
+function brazilRegionCode(region) { return /^(brazil|brasil)$/i.test(region.country) ? brazilStateCodes[normalizedText(region.name)] : null; }
+function recentBrazilNews(code) {
+  const now = Date.now();
+  return (state.snapshot?.brazilNews || []).filter(article => {
+    const time = Date.parse(article.seendate);
+    return article.brState === code && Number.isFinite(time) && time <= now + 15*60000 && now-time <= NEWS_MAX_AGE;
+  }).sort((a,b)=>Number(b.brSignificant)-Number(a.brSignificant)||Date.parse(b.seendate)-Date.parse(a.seendate)).slice(0,5);
+}
 function rebuildNewsRegions() {
   if (!state.admin1.length) { state.newsRegions = []; return []; }
   const articles = recentNews().map(article => ({ article, text: newsComparable(article.title) }));
@@ -698,9 +707,11 @@ function rebuildNewsRegions() {
   state.newsRegions = state.admin1.flatMap(region => {
     const name = regionSearchName(region.name), key = newsComparable(name).trim(); if (key.length < 3) return [];
     const ambiguous = nameCounts.get(key) !== 1 || countryNames.has(key);
-    const matches = articles.filter(row => newsHasPhrase(row.text, name) && (!ambiguous || newsHasPhrase(row.text, region.country))).slice(0, 5).map(row => row.article);
+    const brCode = brazilRegionCode(region);
+    const matches = brCode ? recentBrazilNews(brCode) : articles.filter(row => newsHasPhrase(row.text, name) && (!ambiguous || newsHasPhrase(row.text, region.country))).slice(0, 5).map(row => row.article);
     if (!matches.length) return [];
-    return [{ ...region, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${region.name} · ${region.country}` }];
+    const displayName = brCode === 'DF' ? 'Distrito Federal' : region.name;
+    return [{ ...region, name: displayName, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${displayName} · ${region.country}` }];
   });
   if (state.showRegions) $('#region-status').textContent = t('layer.regionsCount', { count: state.newsRegions.length });
   return state.newsRegions;
@@ -884,13 +895,15 @@ async function loadWeather(lat, lon) {
 }
 
 let currentNews = [];
-function openNewsPreview(article) { const url = safeUrl(article.url); if (url === '#') return; $('#news-preview-title').textContent = article.title; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate || t('news.noTime')}`; $('#news-preview-link').href = url; $('#news-dialog').showModal(); }
-function renderNews(articles, label) { currentNews = articles.filter(article => article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t('news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
+function openNewsPreview(article) { const url = safeUrl(article.url); if (url === '#') return; $('#news-preview-title').textContent = article.title; $('#news-preview-context').hidden = !article.brState; $('#news-preview-context').textContent = article.brState ? t('news.brContext', { state: article.brState, category: t('news.br.' + article.brCategory) }) : ''; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate || t('news.noTime')}${article.brState ? ' · PT-BR' : ''}`; $('#news-preview-link').href = url; $('#news-dialog').showModal(); }
+function renderNews(articles, label) { currentNews = articles.filter(article => article.brState || article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t(currentNews.some(article => article.brState) ? 'news.brCoverage' : 'news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
 function normalizedText(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function loadNews(term, lat = null, lon = null, country = '') {
   const list = $('#news-list'); const clean = String(term || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100); const cleanCountry = String(country || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (!clean) return;
   state.newsQuery = { term: clean, lat, lon, country: cleanCountry };
   list.innerHTML = `<p class="muted">${esc(t('news.loading'))}</p>`; if (lat != null) $('#camera-link').href = `https://www.windy.com/-Webcams/webcams?lat=${lat}&lon=${lon}&zoom=8`;
+  const brKey = normalizedText(clean.split(',')[0].trim()); const brCode = brazilStateCodes[brKey];
+  if (brCode && (!cleanCountry || /^(brazil|brasil)$/i.test(cleanCountry))) { renderNews(recentBrazilNews(brCode), clean); return; }
   const query = [clean, cleanCountry].filter(Boolean).join(' '); const phrase = normalizedText(clean); const tokens = normalizedText(query).split(/\s+/).filter(token => token.length >= 3);
   const articles = recentNews().map(article => { const haystack = normalizedText(`${article.title} ${article.domain || ''}`); const score = (phrase && haystack.includes(phrase) ? 8 : 0) + tokens.reduce((total, token) => total + (haystack.includes(token) ? 1 : 0), 0); return { article, score }; }).filter(row => row.score > 0).sort((a, b) => b.score - a.score || new Date(b.article.seendate) - new Date(a.article.seendate)).slice(0, 6).map(row => row.article);
   renderNews(articles, clean, query); source('news-cache', 'GOOGLE NEWS RSS', state.news.length > 0, state.news.length, t('sources.newsCache'), state.snapshot?.generatedAt || null, 45 * 60000);

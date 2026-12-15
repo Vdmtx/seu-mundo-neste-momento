@@ -1,5 +1,6 @@
 import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { loadBrazilNews } from './brazil-news.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
   const url = new URL('https://news.google.com/rss/search');
@@ -68,13 +69,13 @@ const utcTimestamp = value => {
   return Number.isNaN(+date) ? new Date().toISOString() : date.toISOString();
 };
 
-function parseNews(xml, language) {
+function parseNews(xml, language, strictDate = false) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap(([, item]) => {
     const title = xmlTag(item, 'title');
     const url = xmlTag(item, 'link');
     const published = xmlTag(item, 'pubDate');
     const source = xmlTag(item, 'source');
-    if (!title || !/^https?:\/\//i.test(url)) return [];
+    if (!title || !/^https?:\/\//i.test(url) || (strictDate && (!published || !Number.isFinite(Date.parse(published))))) return [];
     return [{ title, url, domain: source || 'Google News', seendate: utcTimestamp(published), language }];
   });
 }
@@ -255,6 +256,13 @@ async function loadTemperatureGrid() {
   return grid;
 }
 
+const brazilNewsTask = loadBrazilNews(async url => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/rss+xml,text/xml', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' } });
+  if (!response.ok) throw new Error('RSS HTTP ' + response.status);
+  const xml = await response.text();
+  if (!/<rss\b/i.test(xml)) throw new Error('RSS inválido');
+  return parseNews(xml, 'pt-BR', true);
+});
 const results = await Promise.allSettled([
   get(URLS.usgs), get(URLS.eonet), get(URLS.iss), get(URLS.kp), get(URLS.mag), get(URLS.plasma),
   get(URLS.aurora), get(URLS.gdacs), get(URLS.tsunamiPaaq, true), get(URLS.tsunamiPheb, true), loadAirQuality(),
@@ -331,7 +339,10 @@ const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
   return (result.status === 'fulfilled' ? parseNews(result.value, language) : []).map(article => ({ ...article, topic: 'conflict-media' })).sort((a, b) => new Date(b.seendate) - new Date(a.seendate)).slice(0, 20);
 });
 
+const brazilNews = await brazilNewsTask;
 const snapshot = {
+  brazilNews: brazilNews.articles,
+  brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),
   events: events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
   iss: iss.status === 'fulfilled' ? { lat: iss.value.latitude, lon: iss.value.longitude, altitude: iss.value.altitude, velocity: iss.value.velocity, timestamp: new Date(iss.value.timestamp * 1000).toISOString() } : null,

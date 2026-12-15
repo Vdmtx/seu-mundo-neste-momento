@@ -59,3 +59,8 @@ Alterações de código também executam o workflow independente “Validar esta
 ```sh
 node scripts/validate-site.mjs
 ```
+
+
+## Cobertura brasileira — fase 1
+
+Coleta dedicada a 26 estados e Distrito Federal, com até cinco manchetes por UF das últimas 24 horas. Filtro temático conservador, confirmação textual da UF, prioridade a manchetes com indicadores de impacto e remoção de duplicatas exatas. O marcador representa a unidade federativa, não a cidade ou as coordenadas do evento. Alertas oficiais continuam separados. Falhas individuais de RSS são registradas em `brazilNewsSources`; ausência de notícia não significa ausência de evento. Manchetes permanecem em português original, com contexto editorial traduzido na interface PT/EN/ES. Ainda não há tradução automática integral, resumo de artigo, verificação de vídeo/câmera ou destaques municipais jornalísticos; não se afirma cobertura completa. Nenhuma API paga nova. Testes: `node --test scripts/brazil-news.test.mjs`.
