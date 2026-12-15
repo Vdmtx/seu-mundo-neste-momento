@@ -23,7 +23,7 @@ async function json(file) {
 
 async function validateRequiredFiles() {
   const required = [
-    'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png',
+    'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png','mobile-plans.js','mobile-plans.css',
     'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'data/snapshot.json', 'data/admin1.json', 'assets/earth-night.jpg',
     'assets/earth-topology.png', 'scripts/update-data.mjs', 'scripts/update-temperature.py'
@@ -242,7 +242,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
+validateJavaScriptSyntax(['integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'mobile-plans.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

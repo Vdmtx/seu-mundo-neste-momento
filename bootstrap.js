@@ -1,4 +1,9 @@
 /* Inicialização segura de medição e consentimento. */
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  window.smnmInstallPrompt=event;
+  window.dispatchEvent(new Event('smnm-install-ready'));
+});
 let initialTheme = 'dark';
 try { if (localStorage.getItem('site-theme') === 'light') initialTheme = 'light'; } catch { /* armazenamento pode estar desativado */ }
 document.documentElement.dataset.theme = initialTheme;

@@ -37,6 +37,27 @@ try{
   const article={title:'Enchente em Palmas (browser fixture)',url:'https://example.org/news',domain:'Browser fixture',language:'pt-BR',seendate:new Date().toISOString()};
   // Exercise the public discovery actions with fixtures, never publish test data.
   await page.evaluate(({event,article})=>{state.events=[event];state.news=[article];state.snapshot={...(state.snapshot||{}),brazilNews:[{...article,brState:'TO'}]};discoveryMunicipalities=null;},{event,article});
+  await page.locator('#plan-open').click();
+  assert.equal(await page.locator('#plan-free').getAttribute('aria-pressed'),'true');
+  await page.locator('#plan-pro').click();
+  assert.equal(await page.locator('body').getAttribute('data-edition'),'pro');
+  await page.locator('#plan-query').fill('Palmas');
+  await page.locator('#plan-results button').filter({hasText:'Palmas · TO'}).first().click({timeout:12000});
+  await page.locator('#plan-radius').selectOption('100');
+  assert.ok(await page.locator('#plan-places .discovery-item').count()>=1);
+  assert.ok(await page.locator('#plan-body').evaluate(n=>n.scrollWidth<=n.clientWidth+2));
+  await page.evaluate(()=>{window.print=()=>{window.fixtureReport=document.querySelector('#plan-print').innerText;window.dispatchEvent(new Event('afterprint'))}});
+  await page.locator('#plan-report').click();
+  assert.match(await page.evaluate(()=>window.fixtureReport),/Palmas/);
+  assert.equal(await page.locator('#plan-print').count(),0);
+  await page.locator('#plan-free').click();
+  assert.equal(await page.locator('#plan-query').count(),0);
+  await page.locator('#plan-pro').click();
+  assert.equal(await page.locator('#plan-radius').inputValue(),'100');
+  assert.match(await page.locator('#plan-places').textContent(),/Palmas/);
+  await page.locator('#plan-free').click();
+  await page.locator('#plan-close').click();
+  console.log(name+' PASS editions, monitoring, radius, report content, free return');
   await page.locator('#discover-today').click();
   assert.match(await page.locator('#discover-today-list').textContent(),/Palmas/);
   assert.ok((await page.locator('#discover-audio-text').textContent()).length>80);

@@ -23,9 +23,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src https://www.youtube-nocookie.com; form-action 'self'; script-src 'self' https://unpkg.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://gibs.earthdata.nasa.gov https://eol.jsc.nasa.gov; connect-src 'self' https://earthquake.usgs.gov https://eonet.gsfc.nasa.gov https://api.wheretheiss.at https://services.swpc.noaa.gov https://api.open-meteo.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; upgrade-insecure-requests">
   <title>Seu Mundo Neste Momento</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="manifest.webmanifest?v=41">
+  <link rel="stylesheet" href="mobile-plans.css?v=41">
   <link rel="stylesheet" href="media-context.css?v=4">
-  <script src="bootstrap.js?v=3"></script>
+  <script src="bootstrap.js?v=4"></script>
   <link rel="preconnect" href="https://unpkg.com">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="styles.css?v=9">
@@ -60,7 +61,7 @@
   </aside>
 
     <section class="experience-bar" aria-labelledby="experience-label">
-      <div class="experience-choice"><span id="experience-label" data-i18n="mode.label">Escolha como explorar o mundo</span>
+      <div class="experience-choice"><div class="plan-line"><span id="experience-label" data-i18n="mode.label">Escolha como explorar o mundo</span><button id="plan-open" type="button" aria-haspopup="dialog">SMNM ↓</button></div>
         <div class="experience-switch" role="group" aria-labelledby="experience-label">
           <button id="citizen-mode" type="button" aria-pressed="true" data-i18n="mode.citizen">Modo cidadão</button>
           <button id="advanced-mode" type="button" aria-pressed="false" data-i18n="mode.advanced">Modo avançado</button>
@@ -432,6 +433,7 @@
   <script src="experience.js?v=2"></script>
   <script src="discovery.js?v=2"></script>
   <script src="app.js?v=40"></script>
-  <script src="daily.js?v=1"></script>
+  <script src="daily.js?v=2"></script>
+  <script src="mobile-plans.js?v=41"></script>
 </body>
 </html>

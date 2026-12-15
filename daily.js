@@ -189,17 +189,13 @@ window.smnmCard=(item,event)=>{
  });
  tools.append(share);
  if(event&&item.source!=='COBERTURA JORNALÍSTICA MULTIFONTE'&&SmnmDiscovery.coordinate(item))tools.append(button(tr('Ver no mapa','Show on map','Ver en mapa'),()=>{
-  track('show_map');dialog.close();if(d('dialog').open)closeDiscovery();
+  track('show_map');dialog.close();window.dispatchEvent(new Event('smnm-show-map'));if(d('dialog').open)closeDiscovery();
   focusCoordinate(item.lat,item.lon,1.6);$('.stage').scrollIntoView({block:'center'});
  }));
  tools.append(feedback);dialog.querySelector('.reading-actions').after(tools);
 };
-window.addEventListener('beforeinstallprompt',event=>{
- if($('#daily-install'))return;
- event.preventDefault();
- const install=button(tr('Instalar aplicativo','Install app','Instalar aplicación'),async()=>{
-  install.remove();await event.prompt();
- });
- install.id='daily-install';panel.append(install);
-});
+const install=button('',()=>document.getElementById('plan-open').click());
+function installLabel(){install.textContent=tr('Aplicativo e versões','App and editions','Aplicación y versiones')}
+installLabel();window.addEventListener('languagechange',installLabel);
+install.id='daily-install';panel.append(install);
 })();
