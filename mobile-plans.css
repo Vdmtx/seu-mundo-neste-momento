@@ -27,3 +27,8 @@
  #plan-print{display:block!important;font:12pt/1.45 sans-serif;color:#111;background:white}
  #plan-print p{break-inside:avoid;border-bottom:1px solid #bbb;padding:6px 0}
 }
+/* Override the global positioning intended for legacy dialog close buttons. */
+#plan-dialog button,#daily-tv button{position:static;inset:auto;float:none}
+#plan-dialog p{color:var(--text)}
+#plan-dialog header{flex:none}
+#plan-dialog .discovery-item{display:block;text-align:left;width:100%;margin-bottom:8px}
