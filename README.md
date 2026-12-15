@@ -1,5 +1,7 @@
 # Seu Mundo Neste Momento
 
+© 2026 VDMTX. Direitos reservados sobre os componentes originais de titularidade de VDMTX. Projeto sem licença de código aberto. Consulte [Direitos autorais / Copyright](COPYRIGHT.md).
+
 Monitor global estático para GitHub Pages. O projeto consulta fontes públicas, mostra origem e horário de cada leitura e nunca substitui uma fonte indisponível por valores aleatórios.
 
 ## O que está funcional
