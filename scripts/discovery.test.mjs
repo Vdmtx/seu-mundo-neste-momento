@@ -8,3 +8,17 @@ test('municipal references and geographic distances reject invalid coordinates',
 test('nearby records are bounded by radius and sorted by distance',()=>{assert.deepEqual(D.nearby([event,{...event,id:'far',lat:30},{...event,id:'near',lat:-10.3}],event,100).map(r=>r.event.id),['e1','near']);});
 test('daily highlights exclude future, expired and cached records and diversify categories',()=>{const result=D.highlights({events:[event,{...event,id:'duplicate'},{...event,id:'old',timestamp:new Date(now-90000000).toISOString()},{...event,id:'cache',category:'storms',cached:true}],now});assert.deepEqual(result.events.map(e=>e.id),['e1']);});
 test('daily news deduplicates titles and URLs, excludes stale news, and represents different Brazilian states',()=>{const a={title:'A noticia',url:'https://example.org/a',seendate:new Date(now-2000).toISOString(),language:'pt-BR',brState:'TO'};const result=D.highlights({brazil:[a,{...a,url:'https://example.org/b',title:'B noticia',brState:'TO'},{...a,url:'https://example.org/c',title:'C noticia',brState:'SP'}],news:[a,{...a,url:'https://example.org/z',title:'A notícia'},{...a,url:'https://example.org/old',title:'old',seendate:new Date(now-90000000).toISOString()}],now});assert.equal(result.brazil.length,2);assert.equal(result.world.length,0);});
+test('overnight uses local clock, excludes future, stale cache and daytime entries',()=>{
+ const morning=new Date(2026,11,15,9).getTime();
+ const events=[-3,-2,0,6,7,8,10].map(h=>({...event,id:String(h),timestamp:new Date(2026,11,15,h).toISOString()}));
+ const data={events:[...events,{...events[2],id:'cached',cached:true}],news:[],conflictNews:[]};
+ assert.deepEqual(D.edition(data,'en','night',morning).rows.map(r=>r.item.id),['7','6','0','-2']);
+ assert.equal(D.edition(data,'en','night',new Date(2026,11,15,5).getTime()).rows.length,2);
+ assert.equal(D.edition(data,'en','day',morning).rows.length,6);
+});
+test('timeline merges articles by URL and respects language and timestamps',()=>{
+ const a={title:'Report',url:'https://example.org/a',language:'en',seendate:new Date(now-500).toISOString()};
+ const data={events:[event],news:[a,{...a,language:'es',title:'Otra',url:a.url+'2'}],conflictNews:[a],snapshot:{brazilNews:[a]}};
+ assert.deepEqual(D.edition(data,'en','timeline',now).rows.map(r=>r.item.title),['Report','Flood']);
+ assert.equal(D.edition({...data,events:[]},'en','day',now+86400000).rows.length,0);
+});

@@ -167,6 +167,7 @@ async function loadWorld(){
   state.events=dedupeEvents(events).sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
   state.updatedAt=checkedAt;
   if(state.selected&&!state.events.some(e=>e.id===state.selected))state.selected=null;
+  window.dispatchEvent(new Event('smnm-world'));
   try{processCriticalNotifications();}catch(error){console.warn('Notification unavailable',error);}
   renderAll();
  })();
@@ -362,6 +363,7 @@ async function enrichEventDetail(event) {
   renderEventRelatedNews(articles); renderEventMedia(event, articles);
 }
 function openEventDetail(event) {
+  window.smnmCard?.(event, true);
   if(experienceEvent?.id!==event.id)stopExperienceSpeech();
   showPlainEvent(event);
   state.selected = event.id;
@@ -1004,7 +1006,7 @@ async function loadWeather(lat, lon) {
 }
 
 let currentNews = [];
-function openNewsPreview(article) { const url = safeUrl(article.url); if (url === '#') return; stopExperienceSpeech();showRegionalArticles(article); $('#news-preview-title').textContent = article.title; $('#news-preview-context').hidden = !article.brState; $('#news-preview-context').textContent = article.brState ? t('news.brContext', { state: article.brState, category: ({hazmat:t('news.br.hazmat'),health:t('news.br.health'),natural:t('news.br.natural'),fire:t('news.br.fire'),accident:t('news.br.accident'),security:t('news.br.security')}[article.brCategory] || '—') }) : ''; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate ? fmtTime(article.seendate,true) : t('news.noTime')}${article.brState ? ' · PT-BR' : ''}`; $('#news-preview-link').href = url; renderNewsMedia(article); setCameraLink(cameraArticleLocation(article)); if (!$('#news-dialog').open) $('#news-dialog').showModal(); }
+function openNewsPreview(article) { window.smnmCard?.(article, false); const url = safeUrl(article.url); if (url === '#') return; stopExperienceSpeech();showRegionalArticles(article); $('#news-preview-title').textContent = article.title; $('#news-preview-context').hidden = !article.brState; $('#news-preview-context').textContent = article.brState ? t('news.brContext', { state: article.brState, category: ({hazmat:t('news.br.hazmat'),health:t('news.br.health'),natural:t('news.br.natural'),fire:t('news.br.fire'),accident:t('news.br.accident'),security:t('news.br.security')}[article.brCategory] || '—') }) : ''; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate ? fmtTime(article.seendate,true) : t('news.noTime')}${article.brState ? ' · PT-BR' : ''}`; $('#news-preview-link').href = url; renderNewsMedia(article); setCameraLink(cameraArticleLocation(article)); if (!$('#news-dialog').open) $('#news-dialog').showModal(); }
 function renderNews(articles, label) { currentNews = articles.filter(article => article.brState || article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t(currentNews.some(article => article.brState) ? 'news.brCoverage' : 'news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
 function normalizedText(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function loadNews(term, lat = null, lon = null, country = '') {
@@ -1047,7 +1049,7 @@ function processCriticalNotifications() {
   const seen = storedAlertIds();
   if (!state.notificationsReady) { critical.forEach(event => seen.add(event.id)); saveAlertIds(seen); return; }
   for (const event of critical) {
-    if (!seen.has(event.id) && Notification.permission === 'granted') new Notification(displayEventTitle(event), { body: `${event.location} · ${event.metric}`, tag: event.id });
+    if ((!document.getElementById('daily-local')?.checked || (state.myWorld.regions.length && myWorldMatches(event))) && !seen.has(event.id) && Notification.permission === 'granted') new Notification(displayEventTitle(event), { body: `${event.location} · ${event.metric}`, tag: event.id });
     seen.add(event.id);
   }
   saveAlertIds(seen);
