@@ -76,7 +76,7 @@ function parseNews(xml, language, strictDate = false) {
     const published = xmlTag(item, 'pubDate');
     const source = xmlTag(item, 'source');
     if (!title || !/^https?:\/\//i.test(url) || (strictDate && (!published || !Number.isFinite(Date.parse(published))))) return [];
-    return [{ title, url, domain: source || 'Google News', seendate: utcTimestamp(published), language }];
+    return [{ title, url, domain: source || 'Google News', seendate: strictDate ? new Date(published).toISOString() : utcTimestamp(published), language }];
   });
 }
 
