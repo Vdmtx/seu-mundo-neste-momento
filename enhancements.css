@@ -602,3 +602,7 @@ html[data-theme="light"] .my-world-search input,html[data-theme="light"] .my-wor
 #globe-marker-overlay .globe-map-symbol[hidden]{display:none!important}
 #globe-marker-overlay .globe-map-symbol> b{right:0;top:0}
 .visual-shell .temperature-legend,.visual-shell .legend,.visual-shell .coordinate-readout,.visual-shell .temperature-readout{pointer-events:none}
+
+/* Keep modal close controls above all newly inserted media and translation content. */
+dialog > button:first-child, .my-world-dialog #my-world-close {position:sticky!important;top:0!important;right:auto!important;float:right;z-index:100;isolation:isolate;min-width:44px;min-height:44px;margin:0 0 8px 12px;border:1px solid var(--line2);border-radius:6px;background:#071017;color:var(--text);font-size:22px;line-height:1;pointer-events:auto}
+html[data-theme="light"] dialog > button:first-child{background:#f7faf9}

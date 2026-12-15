@@ -47,8 +47,10 @@ try{
     if(touch)await marker.tap({timeout:12000});else await marker.click({timeout:12000});
     await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
     if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);}
-    await page.locator(test.close).click();
-    console.log((touch?'TOUCH':'MOUSE')+' PASS '+test.mode);
+    console.log((touch?'TOUCH':'MOUSE')+' OPEN PASS '+test.mode);
+    await page.locator(test.close).click({timeout:10000});
+    await page.waitForFunction(sel=>!document.querySelector(sel).open,test.dialog);
+    console.log((touch?'TOUCH':'MOUSE')+' CLOSE PASS '+test.mode);
   }
   await page.evaluate(()=>{globe.pointOfView({lat:10.24,lng:131.6442,altitude:1.6},0);});
   await page.waitForFunction(()=>document.querySelector('#globe-marker-overlay [data-marker-id="iss"]').hidden,{},{timeout:10000});
