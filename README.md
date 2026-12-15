@@ -93,3 +93,5 @@ Correção de interação 3D: os marcadores HTML habilitam explicitamente pointe
 Revisão 3D: camada de botões independente do renderizador WebGL/CSS2D, projeção pela API getScreenCoords, ocultação da face traseira pela geometria da câmera, área de toque 44px, manutenção da identidade do botão durante atualizações, controles manuais e abertura de notícia ao clicar no marcador regional. Teste de integração em Chromium real com WebGL, mouse e toque em desktop e viewport móvel, verificação do alvo DOM, abertura dos quatro tipos de ficha e retorno ao mapa 2D. Dados de teste são isolados na sessão de navegador, nunca publicados como ocorrências reais.
 
 O primeiro teste Chromium abriu a ficha real, mas detectou sobreposição do botão de tradução ao botão de fechar; os controles de fechamento foram corrigidos para permanecer acima do conteúdo e com área de toque adequada.
+
+Revisão móvel: o consentimento de medição foi colocado no fluxo da página em telas pequenas, sem sobrepor o globo; o teste Chromium cobre mouse, toque em retrato e toque em paisagem (856×384), com diagnóstico do elemento que intercepta a seleção.

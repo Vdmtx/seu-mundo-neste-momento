@@ -14,8 +14,9 @@ const base='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- for(const touch of [false,true]){
-  const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1440,height:900},hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
+ for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'}]){
+  const {touch,viewport,name}=mode;
+  const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
   await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||u.hostname==='unpkg.com'?route.continue():route.abort();});
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
@@ -41,23 +42,23 @@ try{
       globe.pointOfView({lat:event.lat,lng:event.lon,altitude:1.6},0);renderGlobeData();
     },{test,event,article});
     const marker=page.locator('#globe-marker-overlay [data-marker-id="'+test.id+'"]');
-    await marker.waitFor({state:'visible',timeout:15000});await marker.scrollIntoViewIfNeeded();
-    const hit=await marker.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.globe-map-symbol')===el;});
-    assert.equal(hit,true,test.id+' not top hit target');
+    await marker.waitFor({state:'visible',timeout:15000});await marker.evaluate(el=>el.scrollIntoView({block:'center',inline:'center'}));
+    const hit=await marker.evaluate(el=>{const r=el.getBoundingClientRect();const target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {ok:target?.closest('.globe-map-symbol')===el,hit:target?.outerHTML.slice(0,500),rect:{x:r.x,y:r.y,width:r.width,height:r.height},viewport:[innerWidth,innerHeight]};});
+    assert.equal(hit.ok,true,test.id+' not top hit target: '+JSON.stringify(hit));
     if(touch)await marker.tap({timeout:12000});else await marker.click({timeout:12000});
     await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
     if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);}
-    console.log((touch?'TOUCH':'MOUSE')+' OPEN PASS '+test.mode);
+    console.log(name+' OPEN PASS '+test.mode);
     await page.locator(test.close).click({timeout:10000});
     await page.waitForFunction(sel=>!document.querySelector(sel).open,test.dialog);
-    console.log((touch?'TOUCH':'MOUSE')+' CLOSE PASS '+test.mode);
+    console.log(name+' CLOSE PASS '+test.mode);
   }
   await page.evaluate(()=>{globe.pointOfView({lat:10.24,lng:131.6442,altitude:1.6},0);});
   await page.waitForFunction(()=>document.querySelector('#globe-marker-overlay [data-marker-id="iss"]').hidden,{},{timeout:10000});
   await page.locator('#view-button').click();
   await page.waitForFunction(()=>state.view==='map'&&document.querySelector('#globe-marker-overlay').hidden);
   assert.deepEqual(errors,[], 'uncaught browser errors');
-  console.log((touch?'TOUCH':'MOUSE')+' PASS back hemisphere + 2D switch');
+  console.log(name+' PASS back hemisphere + 2D switch');
   await context.close();
  }
 }finally{await browser?.close();server.close();}
