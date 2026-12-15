@@ -385,10 +385,20 @@ function activateGlobePoint(point) {
 function globeHtmlElement(point) {
   const element = document.createElement('button'), count = point.clusterEvents?.length || 1;
   element.type = 'button'; element.className = `globe-map-symbol ${point.selected ? 'selected' : ''}`;
+  // Globe.GL uses CSS2DRenderer; its overlay has pointer-events:none by default.
+  // Explicitly re-enable hit-testing on each marker, including touch devices.
+  element.style.pointerEvents = 'auto';
+  element.style.touchAction = 'manipulation';
+  element.dataset.markerId = String(point.id || point.eventId || '');
   element.innerHTML = `${symbolSvg(symbolKind(point), point.color || '#60e6da', point.selected)}${count > 1 ? `<b>${count > 99 ? '99+' : count}</b>` : ''}`;
   element.title = [point.title, point.metric, point.location].filter(Boolean).join(' · ');
   element.setAttribute('aria-label', element.title || symbolLabel(symbolKind(point)));
-  element.onclick = event => { event.stopPropagation(); activateGlobePoint(point); };
+  const stopMarkerGesture = event => { event.stopPropagation(); };
+  // Do not start the orbit-control drag when a gesture starts on a marker.
+  for (const name of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','dblclick']) {
+    element.addEventListener(name, stopMarkerGesture, { passive: true });
+  }
+  element.onclick = event => { event.preventDefault(); event.stopPropagation(); activateGlobePoint(point); };
   return element;
 }
 
@@ -428,12 +438,13 @@ function initGlobe() {
       .pointLat('lat').pointLng('lon').pointRadius(point => point.kind === 'conflict-media' ? .12 : point.kind === 'region' ? .07 : point.kind === 'temperature' ? .18 : point.kind === 'aurora' ? .12 : point.kind === 'air' ? .16 : point.kind === 'iss' ? .55 : state.selected === point.id ? .55 : .34)
       .pointAltitude(point => point.kind === 'iss' ? .09 : point.kind === 'conflict-media' ? .045 : state.selected === point.id ? .07 : point.kind === 'event' ? .035 : .008).pointColor('color')
       .pointLabel(point => `<div class="globe-label"><span>${esc(point.metric || point.kind.toUpperCase())}</span><strong>${esc(point.title || '')}</strong><small>${esc(point.location || '')}</small></div>`)
-      .onPointClick(point => { if (point.eventId) selectEvent(point.eventId); else if (point.kind === 'conflict-media') selectConflictRegion(point); else if (point.kind === 'region') selectRegion(point); else if (point.kind === 'iss') openIssPanel(); else loadWeather(point.lat, point.lon); }).onGlobeClick(({ lat, lng }) => { renderCoordinate(lat, lng); loadWeather(lat, lng); })
+      .onPointClick(activateGlobePoint).onGlobeClick(({ lat, lng }, event) => { if (event?.target?.closest?.('.globe-map-symbol')) return; renderCoordinate(lat, lng); loadWeather(lat, lng); })
       .htmlLat('lat').htmlLng('lon').htmlAltitude(point => point.kind === 'iss' ? .075 : point.selected ? .055 : .035).htmlElement(globeHtmlElement).htmlTransitionDuration(0)
       .pathPoints('points').pathPointLat('lat').pathPointLng('lon').pathColor('color').pathStroke('stroke')
       .polygonGeoJsonGeometry('geometry').polygonCapColor('color').polygonSideColor(() => 'rgba(0,0,0,0)').polygonStrokeColor(() => null).polygonAltitude(cell => cell.altitude).polygonCapCurvatureResolution(2).polygonsTransitionDuration(0)
       .ringLat('lat').ringLng('lon').ringColor(point => point.color).ringMaxRadius(point => point.radius).ringPropagationSpeed(2).ringRepeatPeriod(1400);
-    globe.controls().autoRotate = true; globe.controls().autoRotateSpeed = .16; globe.controls().enableDamping = true;
+    // Manual navigation keeps the target steady while the user reads or taps a marker.
+    globe.controls().autoRotate = false; globe.controls().autoRotateSpeed = .16; globe.controls().enableDamping = true;
     window.addEventListener('resize', resizeGlobe); resizeGlobe(); renderGlobeData(); return true;
   } catch (error) {
     globe = null; return false;

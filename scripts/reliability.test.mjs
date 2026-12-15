@@ -124,3 +124,33 @@ test('Windy uses selected coordinates and rejects missing or invalid positions',
  assert.equal(vm.runInContext("cameraArticleLocation({url:'https://example.org/a'})",c),null);
  assert.equal(vm.runInContext("cameraArticleLocation({topic:'conflict-media'})",c),null);
 });
+
+test('3D HTML markers receive pointer events and dispatch every marker category',async()=>{
+ const {readFile}=await import('node:fs/promises');const vm=await import('node:vm');
+ const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+ const css=await readFile(new URL('../enhancements.css',import.meta.url),'utf8');
+ const actions=[],state={};let stopped=0,prevented=0;
+ const document={createElement(tag){return {tag,style:{},dataset:{},listeners:{},setAttribute(){},addEventListener(name,fn){this.listeners[name]=fn;}};}};
+ const ctx=vm.createContext({document,state,symbolSvg:()=>'<svg></svg>',symbolKind:p=>p.kind,symbolLabel:p=>p,
+   globe:{pointOfView:()=>actions.push('zoom')},renderGlobeData:()=>actions.push('render'),
+   selectEvent:id=>actions.push('event:'+id),selectConflictRegion:p=>actions.push('conflict:'+p.id),selectRegion:p=>actions.push('region:'+p.id),
+   openIssPanel:()=>actions.push('iss'),loadWeather:()=>actions.push('weather')});
+ vm.runInContext(app.slice(app.indexOf('function activateGlobePoint('),app.indexOf('function currentTheme(')),ctx);
+ for(const [point,expected] of [
+   [{id:'e',eventId:'e',kind:'event'},'event:e'],[{id:'c',kind:'conflict-media'},'conflict:c'],
+   [{id:'r',kind:'region'},'region:r'],[{id:'iss',kind:'iss'},'iss'],[{id:'w',kind:'weather'},'weather']
+ ]){
+   ctx.point=point;const button=vm.runInContext('globeHtmlElement(point)',ctx);
+   assert.equal(button.style.pointerEvents,'auto');assert.equal(button.style.touchAction,'manipulation');
+   assert.equal(button.type,'button');assert.equal(button.dataset.markerId,point.id);
+   const ev={stopPropagation(){stopped++;},preventDefault(){prevented++;}};
+   button.listeners.pointerdown(ev);button.listeners.touchstart(ev);button.onclick(ev);
+   assert.equal(actions.at(-1),expected);
+ }
+ assert.equal(stopped,15);assert.equal(prevented,5);
+ ctx.point={id:'cluster',kind:'event',clusterEvents:[{},{}],lat:1,lon:2};
+ vm.runInContext('activateGlobePoint(point)',ctx);
+ assert.equal(state.expandedGlobeCluster,'cluster');assert.deepEqual(actions.slice(-2),['zoom','render']);
+ assert.match(css,/\.globe-map-symbol\s*\{[^}]*pointer-events:\s*auto/);
+ assert.match(app,/\.onPointClick\(activateGlobePoint\)/);
+});
