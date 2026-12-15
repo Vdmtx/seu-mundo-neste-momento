@@ -70,10 +70,10 @@ function discoveryPlaceName(p){return [p.name,p.uf||p.country].filter(Boolean).j
 function discoveryPlaceAction(p){
  if(discoveryPlacePicker){discoveryReference={...p,manual:true};discoveryPlacePicker=false;openDiscovery('near');return;}
  closeDiscovery();
- if(p.kind==='country'){state.selectedRegion=null;$('#region-input').value=p.name;loadNews(p.name);$('#intel-form').scrollIntoView({block:'center'});return;}
+ if(p.kind==='country'){state.selectedRegion=null;$('#region-input').value=p.name;state.newsQuery={term:p.name,lat:null,lon:null,country:''};const matches=discoveryRows().filter(a=>(a.language===window.i18n.language||a.brState)&&SmnmDiscovery.score(p.name,[a.title,a.brState?'Brazil':''])>=60);renderNews(matches,p.name);$('#intel-form').scrollIntoView({block:'center'});return;}
  // A city/administrative centre is a reference, not a precise incident coordinate.
  focusCoordinate(p.lat,p.lon,1.5);
- if(p.kind==='municipality'){state.selectedRegion=null;$('#region-input').value=p.name+', '+p.uf;const matches=discoveryRows().filter(a=>a.brState===p.uf&&SmnmDiscovery.score(p.name,[a.title])>=60);renderNews(matches,discoveryPlaceName(p));loadWeather(p.lat,p.lon);}
+ if(p.kind==='municipality'){state.selectedRegion=null;$('#region-input').value=p.name+', '+p.uf;state.newsQuery={term:p.name,lat:p.lat,lon:p.lon,country:'Brazil'};const matches=discoveryRows().filter(a=>a.brState===p.uf&&SmnmDiscovery.score(p.name,[a.title])>=60);renderNews(matches,discoveryPlaceName(p));loadWeather(p.lat,p.lon);}
  else selectRegion(p);
  $('#intel-form').scrollIntoView({block:'center'});
 }
@@ -87,7 +87,7 @@ async function discoverySearch(){
  const placeRows=SmnmDiscovery.rankMatches(discoveryPlacePicker?places:[...countries,...places],query,p=>[p.name,p.uf,p.country,brName(p),p.kind==='country'?p.name:''],12);
  const eventRows=discoveryPlacePicker?[]:SmnmDiscovery.rankMatches(state.events.filter(e=>SmnmDiscovery.coordinate(e)),query,e=>[displayEventTitle(e),e.location,e.category,eventCategoryLabel(e)],8);
  const articleRows=discoveryPlacePicker?[]:SmnmDiscovery.rankMatches(discoveryRows(),query,a=>[a.title,a.brState,a.brState?Object.keys(brazilStateCodes).find(k=>brazilStateCodes[k]===a.brState):''],8);
- discoveryGroup(list,'discover.places',placeRows,p=>discoveryButton(p.kind==='country'?p.name:discoveryPlaceName(p),t('discover.'+p.kind),()=>discoveryPlaceAction(p)));
+ discoveryGroup(list,'discover.places',placeRows,p=>discoveryButton(p.kind==='country'?p.name:discoveryPlaceName(p),t(`discover.${p.kind}`),()=>discoveryPlaceAction(p)));
  if(!discoveryPlacePicker){discoveryGroup(list,'discover.events',eventRows,e=>discoveryEvent(e));discoveryGroup(list,'discover.articles',articleRows,discoveryArticle);}
  discovery('search-status').textContent=!state.admin1.length||discoveryMunicipalities===null?t('discover.dataLimited'):'';
 }
@@ -101,7 +101,7 @@ function discoveryNearbyRender(){
  if(!region){const near=places.map(x=>({x,d:SmnmDiscovery.distance(p,x)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<=50)region=near.x;}
  if(region){discovery('near-status').textContent=t('discover.approx',{place:discoveryPlaceName(region)});let articles=[];if(region.uf)articles=recentBrazilNews(region.uf);else{const br=brazilRegionCode(region);articles=br?recentBrazilNews(br):recentNews().filter(a=>SmnmDiscovery.score(region.name,[a.title,region.country])>=60).slice(0,6);}
   list.append(discoveryText('p',t('discover.regionNote'),'muted'));discoveryGroup(list,'discover.regional',articles,discoveryArticle);
- }else discovery('near-status').textContent=t('discover.distance',{distance:0}).replace('0 km','')+' · '+t('discover.regionNote');
+ }else discovery('near-status').textContent=t('discover.noRegion');
 }
 async function discoveryLocate(){
  const serial=++discoveryLocationSerial;
@@ -117,7 +117,7 @@ async function discoveryLocate(){
 function openDiscovery(tab,choose=false){
  stopExperienceSpeech();discoveryTab=tab;discoveryPlacePicker=choose;discoverySearchSerial++;discoveryLocationSerial++;
  for(const key of ['today','near','search'])discovery(key+'-panel').hidden=key!==tab;
- discovery('title').textContent=t('discover.'+tab);
+ discovery('title').textContent=t(`discover.${tab}`);
  if(tab==='today')discoveryToday();
  if(tab==='near'){discovery('near-status').textContent='';discoveryNearbyRender();}
  if(tab==='search'){discovery('query').value='';discovery('search-list').replaceChildren();discovery('search-status').textContent='';}
