@@ -476,7 +476,7 @@ function positionGlobeMarkers(){
 
 function currentTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
 function mapTileUrl() { return `https://{s}.basemaps.cartocdn.com/${currentTheme() === 'light' ? 'light_all' : 'dark_all'}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_BASEMAP_KEY)}`; }
-function applyMapTheme() { if (!map) return; if (baseMapLayer) baseMapLayer.remove(); baseMapLayer = L.tileLayer(lightMap?mapTileUrl().replace('{r}',''):mapTileUrl(), { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>', subdomains: 'abcd', maxZoom: 18, keepBuffer:lightMap?1:2,updateWhenIdle:lightMap||L.Browser.mobile }).addTo(map); baseMapLayer.bringToBack(); }
+function applyMapTheme() { if (!map) return; if (baseMapLayer) baseMapLayer.remove(); baseMapLayer = L.tileLayer(state.lightMap?mapTileUrl().replace('{r}',''):mapTileUrl(), { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>', subdomains: 'abcd', maxZoom: 18, keepBuffer:state.lightMap?1:2,updateWhenIdle:state.lightMap||L.Browser.mobile }).addTo(map); baseMapLayer.bringToBack(); }
 function setTheme(theme, persist = true) {
   const next = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next;
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = next === 'light' ? '#eaf1f0' : '#05090d';
@@ -488,10 +488,10 @@ function setTheme(theme, persist = true) {
 /* Touch navigation and demand-loaded WebGL. Keep 2D usable on its own. */
 const compactMap=matchMedia('(pointer:coarse), (max-width:900px)');
 const mapLabel=(pt,en,es)=>i18n.language==='pt-BR'?pt:i18n.language==='es'?es:en;
-let lightMap=Boolean(navigator.connection?.saveData || (navigator.deviceMemory && navigator.deviceMemory<=4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4));
+state.lightMap=Boolean(navigator.connection?.saveData || (navigator.deviceMemory && navigator.deviceMemory<=4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4));
 try{
  const mode=localStorage.getItem('smnm-light-map');
- if(mode!==null)lightMap=mode==='1';
+ if(mode!==null)state.lightMap=mode==='1';
 }catch{}
 let globeLibrary=null,frameOpen=false,dragMap=false,restoreSatellite=false;
 async function loadGlobeLibrary(){
@@ -528,8 +528,8 @@ function syncMapTools(){
  if(map)canMove?map.dragging.enable():map.dragging.disable();
  expand.textContent=frameOpen?mapLabel('↙ Voltar','↙ Back','↙ Volver'):mapLabel('⛶ Ampliar','⛶ Expand','⛶ Ampliar');
  expand.setAttribute('aria-pressed',frameOpen);
- lite.textContent=mapLabel('Modo leve','Lite mode','Modo ligero')+(lightMap?' ✓':'');
- lite.setAttribute('aria-pressed',lightMap);
+ lite.textContent=mapLabel('Modo leve','Lite mode','Modo ligero')+(state.lightMap?' ✓':'');
+ lite.setAttribute('aria-pressed',state.lightMap);
  lite.title=mapLabel('Reduz detalhes gráficos e desliga o satélite ao ativar','Reduces graphics and turns off satellite imagery when enabled','Reduce detalles y desactiva el satélite al activar');
 }
 function bindMapFrame(){
@@ -566,15 +566,15 @@ function bindMapFrame(){
    else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0]?.focus()}
   }
  });
- if(lightMap){restoreSatellite=state.showSatellite;state.showSatellite=false;sat.checked=false}
+ if(state.lightMap){restoreSatellite=state.showSatellite;state.showSatellite=false;sat.checked=false}
  sat.addEventListener('change',()=>{restoreSatellite=false});
  $('#map-lite').onclick=()=>{
-  lightMap=!lightMap;
-  try{localStorage.setItem('smnm-light-map',lightMap?'1':'0')}catch{}
-  if(lightMap){restoreSatellite=state.showSatellite;sat.checked=false;toggleSatellite(false)}
+  state.lightMap=!state.lightMap;
+  try{localStorage.setItem('smnm-light-map',state.lightMap?'1':'0')}catch{}
+  if(state.lightMap){restoreSatellite=state.showSatellite;sat.checked=false;toggleSatellite(false)}
   else if(restoreSatellite){sat.checked=true;toggleSatellite(true);restoreSatellite=false}
   applyMapTheme();
-  if(globe)globe.renderer().setPixelRatio(lightMap?1:Math.min(devicePixelRatio||1,2));
+  if(globe)globe.renderer().setPixelRatio(state.lightMap?1:Math.min(devicePixelRatio||1,2));
   syncMapTools();renderGlobeData();
  };
  syncMapTools();
@@ -582,7 +582,7 @@ function bindMapFrame(){
 
 function initVisuals() {
   try {
-    map = L.map('map', { worldCopyJump: true, preferCanvas: true, zoomAnimation: !lightMap, fadeAnimation: !lightMap, markerZoomAnimation: !lightMap }).setView([18, 0], 2);
+    map = L.map('map', { worldCopyJump: true, preferCanvas: true, zoomAnimation: !state.lightMap, fadeAnimation: !state.lightMap, markerZoomAnimation: !state.lightMap }).setView([18, 0], 2);
     map.createPane('temperaturePane'); map.getPane('temperaturePane').style.zIndex = 250; map.getPane('temperaturePane').style.pointerEvents = 'none';
     map.createPane('auroraPane'); map.getPane('auroraPane').style.zIndex = 255; map.getPane('auroraPane').style.pointerEvents = 'none';
     applyMapTheme();
@@ -612,7 +612,7 @@ function initGlobe() {
       .ringLat('lat').ringLng('lon').ringColor(point => point.color).ringMaxRadius(point => point.radius).ringPropagationSpeed(2).ringRepeatPeriod(1400);
     // Manual navigation keeps the target steady while the user reads or taps a marker.
     globe.controls().autoRotate = false; globe.controls().autoRotateSpeed = .16; globe.controls().enableDamping = true;
-    globe.renderer().setPixelRatio(lightMap?1:Math.min(devicePixelRatio||1,2));
+    globe.renderer().setPixelRatio(state.lightMap?1:Math.min(devicePixelRatio||1,2));
     window.addEventListener('resize', resizeGlobe); resizeGlobe(); renderGlobeData(); return true;
   } catch (error) {
     globe = null; return false;
@@ -682,7 +682,7 @@ function createTemperatureFieldLayer() {
     },
     _draw(size) {
       if (!temperatureVisible() || !state.temperatureGrid) return;
-      const scale = lightMap ? 7 : 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
+      const scale = state.lightMap ? 7 : 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
       const field = document.createElement('canvas'); field.width = width; field.height = height; const context = field.getContext('2d'), image = context.createImageData(width, height), temperatures = new Float32Array(width * height), zoom = this._map.getZoom(), origin = this._map.getPixelOrigin().add(this._map.containerPointToLayerPoint([0,0]));
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         const point = this._map.unproject([origin.x + x * scale, origin.y + y * scale], zoom), temperature = temperatureAt(point.lat, point.lng), color = interpolateTemperatureColor(temperature); temperatures[y * width + x] = Number.isFinite(temperature) ? temperature : Number.NaN;
@@ -1062,7 +1062,7 @@ function renderGlobeData() {
     globe.htmlElementsData([]);
     renderGlobeMarkers(state.view === 'globe' ? iconPoints : []);
     const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
-    globe.ringsData(lightMap?[]:events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
+    globe.ringsData(state.lightMap?[]:events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
   if (map) {
     environmentMarkers.forEach(marker => marker.remove());
@@ -1226,5 +1226,5 @@ function bind() {
 }
 function clock() { const now = new Date(); $('#utc-clock').textContent = now.toLocaleString(window.i18n.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }).toUpperCase() + ' UTC'; if (state.updatedAt) $('#sync-age').textContent = t('system.sync', { time: timeAgo(state.updatedAt) }); }
 async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || temperatureVisible()) renderGlobeData(); }
-async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); await loadSnapshot(); if (state.showConflicts) { await loadAdmin1({ silent: true }); rebuildConflictRegions(); } initVisuals(); toggleSatellite(state.showSatellite); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight) renderGlobeData(); }, 60000); }
+async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); await loadSnapshot(); if (state.showConflicts) { await loadAdmin1({ silent: true }); rebuildConflictRegions(); } initVisuals(); toggleSatellite(state.showSatellite); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight) renderGlobeData(); }, 60000); }
 start();
