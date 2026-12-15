@@ -58,6 +58,21 @@ try{
     await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
     if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);assert.match(await page.locator('#event-plain-what').textContent(),/Palmas/);assert.equal(await page.locator('#event-technical').getAttribute('open'),null);await page.locator('#event-technical summary').click();assert.notEqual(await page.locator('#event-technical').getAttribute('open'),null);}
     if(test.mode==='region'||test.mode==='conflict'||test.mode==='event'){const id=test.mode==='region'?'news':test.mode;const transcript=await page.locator('#'+id+'-audio-text').textContent();assert.match(transcript,/Palmas/);assert.ok(transcript.length>80);assert.equal(await page.locator('#'+id+'-listen').isEnabled(),true);}
+    const layout=await page.locator(test.dialog).evaluate(dialog=>{
+      const header=dialog.querySelector('.reading-header'),body=dialog.querySelector('.reading-body'),close=header?.querySelector('button');
+      if(!header||!body||!close)return {ok:false,reason:'missing separated header/body'};
+      const h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),c=close.getBoundingClientRect();
+      const intersects=(a,z)=>Math.min(a.right,z.right)-Math.max(a.left,z.left)>1&&Math.min(a.bottom,z.bottom)-Math.max(a.top,z.top)>1;
+      const floating=[...body.querySelectorAll('button')].filter(el=>el.getClientRects().length&&['absolute','fixed','sticky'].includes(getComputedStyle(el).position)).map(el=>el.id||el.className);
+      const actions=body.querySelector('.reading-actions'),title=body.querySelector('h2'),media=body.querySelector('.media-links');
+      const contentOverlap=actions&&[title,media].filter(Boolean).some(el=>intersects(actions.getBoundingClientRect(),el.getBoundingClientRect()));
+      const before=c.top;body.scrollTop=body.scrollHeight;
+      const after=close.getBoundingClientRect();const target=document.elementFromPoint(after.x+after.width/2,after.y+after.height/2);
+      const result={ok:h.bottom<=b.top+1&&!intersects(c,b)&&!floating.length&&!contentOverlap&&Math.abs(after.top-before)<1&&target===close&&b.height>50,headerBottom:h.bottom,bodyTop:b.top,bodyHeight:b.height,floating,contentOverlap,closeHit:target===close};
+      body.scrollTop=0;return result;
+    });
+    assert.equal(layout.ok,true,test.mode+' reading layout overlap: '+JSON.stringify(layout));
+    console.log(name+' PASS separated controls '+test.mode);
     console.log(name+' OPEN PASS '+test.mode);
     await page.locator(test.close).click({timeout:10000});
     await page.waitForFunction(sel=>!document.querySelector(sel).open,test.dialog);

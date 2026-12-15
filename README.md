@@ -112,3 +112,8 @@ Modo cidadão padrão, preferência armazenada localmente. Modo avançado preser
 ## Versão 38 — boletins falados e mapa em primeiro plano
 
 Modo cidadão com filtros recolhidos, mapa ampliado, menos controles técnicos e ações maiores. Boletins usam manchete, autoria, data disponível, referência regional explícita e até um pequeno trecho já coletado de fonte relacionada, sempre atribuído. Sem trecho, o boletim informa a limitação, não inventa detalhes. O áudio usa o texto exibido, no idioma original da notícia; o tempo é aproximado e depende da voz do navegador. O modo avançado mantém os controles. Nenhum novo serviço ou custo.
+
+
+## Revisão 38.1 — leitura sem sobreposição
+
+As fichas de ocorrências, notícias, conflitos e ISS utilizam cabeçalho reservado ao fechamento, corpo com rolagem independente e controles no fluxo normal. Áudio e fonte original ficam em faixa de ações separada do texto. Botões de mídia não usam posicionamento absoluto. Os testes de navegador verificam ausência de sobreposição, estabilidade do botão de fechamento durante a rolagem e alvo clicável em desktop e celular.
