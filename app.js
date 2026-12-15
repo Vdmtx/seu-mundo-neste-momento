@@ -342,7 +342,8 @@ async function enrichEventDetail(event) {
   $('#event-detail-near-region').textContent = withinRange ? `${nearby.region.name} · ${nearby.region.country}` : t('eventDetail.noNearbyRegion');
   $('#event-detail-distance').textContent = withinRange ? t('eventDetail.distanceApprox', { distance: Math.round(nearby.distance) }) : '';
   updateEventFavoriteButton();
-  renderEventRelatedNews(relatedNewsForEvent(event, withinRange ? nearby : null));
+  const articles = relatedNewsForEvent(event, withinRange ? nearby : null);
+  renderEventRelatedNews(articles); renderEventMedia(event, articles);
 }
 function openEventDetail(event) {
   state.selected = event.id;
@@ -354,6 +355,7 @@ function openEventDetail(event) {
   $('#event-detail-reported-location').textContent = event.location; $('#event-detail-near-region').textContent = t('eventDetail.locating'); $('#event-detail-distance').textContent = '';
   const mapUrl = new URL('https://www.openstreetmap.org/'); mapUrl.searchParams.set('mlat', event.lat); mapUrl.searchParams.set('mlon', event.lon); mapUrl.hash = `map=7/${event.lat}/${event.lon}`; $('#event-map-link').href = mapUrl.href;
   $('#event-related-news').innerHTML = `<p class="muted">${esc(t('eventDetail.relatedLoading'))}</p>`;
+  renderEventMedia(event, []);
   updateEventFavoriteButton();
   const link = $('#event-detail-link'), verified = safeUrl(event.url); link.hidden = verified === '#'; if (verified !== '#') link.href = verified;
   $('#event-share-status').textContent = ''; const dialog = $('#event-dialog'); if (!dialog.open) dialog.showModal(); enrichEventDetail(event);
@@ -376,6 +378,7 @@ function activateGlobePoint(point) {
   if (point.eventId) selectEvent(point.eventId);
   else if (point.kind === 'conflict-media') selectConflictRegion(point);
   else if (point.kind === 'region') selectRegion(point);
+  else if (point.kind === 'iss') openIssPanel();
   else loadWeather(point.lat, point.lon);
 }
 function globeHtmlElement(point) {
@@ -424,7 +427,7 @@ function initGlobe() {
       .pointLat('lat').pointLng('lon').pointRadius(point => point.kind === 'conflict-media' ? .12 : point.kind === 'region' ? .07 : point.kind === 'temperature' ? .18 : point.kind === 'aurora' ? .12 : point.kind === 'air' ? .16 : point.kind === 'iss' ? .55 : state.selected === point.id ? .55 : .34)
       .pointAltitude(point => point.kind === 'iss' ? .09 : point.kind === 'conflict-media' ? .045 : state.selected === point.id ? .07 : point.kind === 'event' ? .035 : .008).pointColor('color')
       .pointLabel(point => `<div class="globe-label"><span>${esc(point.metric || point.kind.toUpperCase())}</span><strong>${esc(point.title || '')}</strong><small>${esc(point.location || '')}</small></div>`)
-      .onPointClick(point => { if (point.eventId) selectEvent(point.eventId); else if (point.kind === 'conflict-media') selectConflictRegion(point); else if (point.kind === 'region') selectRegion(point); else loadWeather(point.lat, point.lon); }).onGlobeClick(({ lat, lng }) => { renderCoordinate(lat, lng); loadWeather(lat, lng); })
+      .onPointClick(point => { if (point.eventId) selectEvent(point.eventId); else if (point.kind === 'conflict-media') selectConflictRegion(point); else if (point.kind === 'region') selectRegion(point); else if (point.kind === 'iss') openIssPanel(); else loadWeather(point.lat, point.lon); }).onGlobeClick(({ lat, lng }) => { renderCoordinate(lat, lng); loadWeather(lat, lng); })
       .htmlLat('lat').htmlLng('lon').htmlAltitude(point => point.kind === 'iss' ? .075 : point.selected ? .055 : .035).htmlElement(globeHtmlElement).htmlTransitionDuration(0)
       .pathPoints('points').pathPointLat('lat').pathPointLng('lon').pathColor('color').pathStroke('stroke')
       .polygonGeoJsonGeometry('geometry').polygonCapColor('color').polygonSideColor(() => 'rgba(0,0,0,0)').polygonStrokeColor(() => null).polygonAltitude(cell => cell.altitude).polygonCapCurvatureResolution(2).polygonsTransitionDuration(0)
@@ -690,6 +693,15 @@ function recentNews() {
   const language = selectedNewsLanguage();
   return state.news.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now + 15 * 60000 && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
 }
+const brazilStateCodes = {acre:'AC',alagoas:'AL',amapa:'AP',amazonas:'AM',bahia:'BA',ceara:'CE',federal:'DF','distrito federal':'DF','espirito santo':'ES',goias:'GO',maranhao:'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG',para:'PA',paraiba:'PB',parana:'PR',pernambuco:'PE',piaui:'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS',rondonia:'RO',roraima:'RR','santa catarina':'SC','sao paulo':'SP',sergipe:'SE',tocantins:'TO'};
+function brazilRegionCode(region) { return /^(brazil|brasil)$/i.test(region.country) ? brazilStateCodes[normalizedText(region.name)] : null; }
+function recentBrazilNews(code) {
+  const now = Date.now();
+  return (state.snapshot?.brazilNews || []).filter(article => {
+    const time = Date.parse(article.seendate);
+    return article.brState === code && Number.isFinite(time) && time <= now + 15*60000 && now-time <= NEWS_MAX_AGE;
+  }).sort((a,b)=>Number(b.brSignificant)-Number(a.brSignificant)||Date.parse(b.seendate)-Date.parse(a.seendate)).slice(0,5);
+}
 function rebuildNewsRegions() {
   if (!state.admin1.length) { state.newsRegions = []; return []; }
   const articles = recentNews().map(article => ({ article, text: newsComparable(article.title) }));
@@ -698,10 +710,15 @@ function rebuildNewsRegions() {
   state.newsRegions = state.admin1.flatMap(region => {
     const name = regionSearchName(region.name), key = newsComparable(name).trim(); if (key.length < 3) return [];
     const ambiguous = nameCounts.get(key) !== 1 || countryNames.has(key);
-    const matches = articles.filter(row => newsHasPhrase(row.text, name) && (!ambiguous || newsHasPhrase(row.text, region.country))).slice(0, 5).map(row => row.article);
+    const brCode = brazilRegionCode(region);
+    const matches = brCode ? recentBrazilNews(brCode) : articles.filter(row => newsHasPhrase(row.text, name) && (!ambiguous || newsHasPhrase(row.text, region.country))).slice(0, 5).map(row => row.article);
     if (!matches.length) return [];
-    return [{ ...region, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${region.name} · ${region.country}` }];
+    const displayName = brCode === 'DF' ? 'Distrito Federal' : region.name;
+    return [{ ...region, name: displayName, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${displayName} · ${region.country}` }];
   });
+  const now=Date.now();
+  const cities=(state.snapshot?.brazilCityHighlights||[]).filter(city=>city.reference==='municipality'&&Number.isFinite(city.lat)&&Number.isFinite(city.lon)&&Date.parse(city.timestamp)<=now+900000&&now-Date.parse(city.timestamp)<=NEWS_MAX_AGE&&city.articles?.length>=2).map(city=>({...city,kind:'region',municipal:true,country:'Brazil',name:city.name,title:city.articles[0].title,headline:city.articles[0],metric:t('media.cityReference'),location:city.name+' · '+city.uf+' · Brazil'}));
+  state.newsRegions = [...cities,...state.newsRegions];
   if (state.showRegions) $('#region-status').textContent = t('layer.regionsCount', { count: state.newsRegions.length });
   return state.newsRegions;
 }
@@ -772,6 +789,7 @@ function selectConflictRegion(point) {
   $('#conflict-coordinates').textContent = `${coordinateLabel(point.lat, 'N', 'S')} · ${coordinateLabel(point.lon, 'E', 'W')}`;
   $('#conflict-time').textContent = point.headline?.seendate ? fmtTime(point.headline.seendate, true) : '—';
   renderConflictArticles(point.articles);
+  renderConflictMedia(point);
   const dialog = $('#conflict-dialog'); if (!dialog.open) dialog.showModal();
   renderGlobeData();
 }
@@ -814,7 +832,7 @@ function renderMapRegions() {
   if (state.temperatureOnly || !state.showRegions || !state.newsRegions.length) return;
   const bounds = map.getBounds().pad(.12);
   const visible = state.newsRegions.filter(region => bounds.contains([region.lat, region.lon])).slice(0, 40);
-  regionLayer = L.layerGroup(visible.map(region => { const selected = region === state.selectedRegion; return L.marker([region.lat, region.lon], { icon: leafletSymbolIcon('news', selected ? '#c7ff4a' : '#60e6da', selected, selected ? 31 : 25), keyboard: true, title: `${regionName(region)} · ${regionCountry(region)}` }).bindTooltip(`<strong>${esc(regionName(region))}</strong> · ${esc(regionCountry(region))}<br>${esc(region.headline?.title || '')}`).on('click', () => selectRegion(region)); })).addTo(map);
+  regionLayer = L.layerGroup(visible.map(region => { const selected = region === state.selectedRegion; return L.marker([region.lat, region.lon], { icon: leafletSymbolIcon('news', selected ? '#c7ff4a' : region.municipal ? '#ffb454' : '#60e6da', selected, selected ? 31 : region.municipal ? 31 : 25), keyboard: true, title: `${regionName(region)} · ${regionCountry(region)}` }).bindTooltip(`<strong>${esc(regionName(region))}</strong> · ${esc(regionCountry(region))}<br>${esc(region.headline?.title || '')}`).on('click', () => selectRegion(region)); })).addTo(map);
 }
 
 function renderMapConflicts() {
@@ -852,7 +870,7 @@ function renderGlobeData() {
   const eventPoints = events.map(event => { const selected = state.selected === event.id; return { ...event, title: displayEventTitle(event), eventId: event.id, kind: 'event', selected, color: selected ? '#c7ff4a' : severityColors[event.severity] }; });
   const iconPoints = clusterGlobeEvents(eventPoints);
   if (!state.temperatureOnly && state.showIss && state.iss) iconPoints.push({ ...state.iss, id: 'iss', kind: 'iss', color: '#60e6da', title: t('iss.title'), location: t('iss.altitude', { altitude: Math.round(state.iss.altitude) }), metric: 'ISS' });
-  if (!state.temperatureOnly && state.showRegions && globe) iconPoints.push(...state.newsRegions.slice(0, 80).map(region => ({ ...region, selected: region === state.selectedRegion, color: region === state.selectedRegion ? '#c7ff4a' : '#60e6da' })));
+  if (!state.temperatureOnly && state.showRegions && globe) iconPoints.push(...state.newsRegions.slice(0, 80).map(region => ({ ...region, selected: region === state.selectedRegion, color: region === state.selectedRegion ? '#c7ff4a' : region.municipal ? '#ffb454' : '#60e6da' })));
   if (!state.temperatureOnly && state.showConflicts && globe) iconPoints.push(...state.conflictRegions.slice(0, 30).map(point => ({ ...point, selected: point === state.selectedConflict, color: point === state.selectedConflict ? '#c7ff4a' : '#ff9e44' })));
   const environmental = environmentPoints();
   if (globe) {
@@ -860,7 +878,7 @@ function renderGlobeData() {
     globe.pointsData(environmental);
     globe.polygonsData(auroraGlobeSurface());
     globe.htmlElementsData(state.view === 'globe' ? iconPoints : []);
-    const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
+    const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
   if (map) {
@@ -868,8 +886,8 @@ function renderGlobeData() {
     renderMapEventMarkers();
     environmentMarkers = environmental.filter(point => point.kind !== 'temperature').map(point => L.circleMarker([point.lat, point.lon], { radius: point.kind === 'aurora' ? 2.5 : 3.5, stroke: false, fillColor: point.color, fillOpacity: .7 }).bindTooltip(`${esc(point.title)} · ${esc(point.metric)} · ${esc(point.location)}`).addTo(map));
     if (issMapMarker) { issMapMarker.remove(); issMapMarker = null; }
-    if (!state.temperatureOnly && state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', () => loadWeather(state.iss.lat, state.iss.lon)).addTo(map);
-    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
+    if (!state.temperatureOnly && state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', openIssPanel).addTo(map);
+    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
     updateTemperaturePresentation(); updateAuroraPresentation(); renderMapRegions(); renderMapConflicts();
   }
 }
@@ -884,13 +902,15 @@ async function loadWeather(lat, lon) {
 }
 
 let currentNews = [];
-function openNewsPreview(article) { const url = safeUrl(article.url); if (url === '#') return; $('#news-preview-title').textContent = article.title; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate || t('news.noTime')}`; $('#news-preview-link').href = url; $('#news-dialog').showModal(); }
-function renderNews(articles, label) { currentNews = articles.filter(article => article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t('news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
+function openNewsPreview(article) { const url = safeUrl(article.url); if (url === '#') return; $('#news-preview-title').textContent = article.title; $('#news-preview-context').hidden = !article.brState; $('#news-preview-context').textContent = article.brState ? t('news.brContext', { state: article.brState, category: ({hazmat:t('news.br.hazmat'),health:t('news.br.health'),natural:t('news.br.natural'),fire:t('news.br.fire'),accident:t('news.br.accident'),security:t('news.br.security')}[article.brCategory] || '—') }) : ''; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate || t('news.noTime')}${article.brState ? ' · PT-BR' : ''}`; $('#news-preview-link').href = url; renderNewsMedia(article); if (!$('#news-dialog').open) $('#news-dialog').showModal(); }
+function renderNews(articles, label) { currentNews = articles.filter(article => article.brState || article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t(currentNews.some(article => article.brState) ? 'news.brCoverage' : 'news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
 function normalizedText(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function loadNews(term, lat = null, lon = null, country = '') {
   const list = $('#news-list'); const clean = String(term || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100); const cleanCountry = String(country || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (!clean) return;
   state.newsQuery = { term: clean, lat, lon, country: cleanCountry };
   list.innerHTML = `<p class="muted">${esc(t('news.loading'))}</p>`; if (lat != null) $('#camera-link').href = `https://www.windy.com/-Webcams/webcams?lat=${lat}&lon=${lon}&zoom=8`;
+  const brKey = normalizedText(clean.split(',')[0].trim()); const brCode = brazilStateCodes[brKey];
+  if (brCode && (!cleanCountry || /^(brazil|brasil)$/i.test(cleanCountry))) { renderNews(recentBrazilNews(brCode), clean); return; }
   const query = [clean, cleanCountry].filter(Boolean).join(' '); const phrase = normalizedText(clean); const tokens = normalizedText(query).split(/\s+/).filter(token => token.length >= 3);
   const articles = recentNews().map(article => { const haystack = normalizedText(`${article.title} ${article.domain || ''}`); const score = (phrase && haystack.includes(phrase) ? 8 : 0) + tokens.reduce((total, token) => total + (haystack.includes(token) ? 1 : 0), 0); return { article, score }; }).filter(row => row.score > 0).sort((a, b) => b.score - a.score || new Date(b.article.seendate) - new Date(a.article.seendate)).slice(0, 6).map(row => row.article);
   renderNews(articles, clean, query); source('news-cache', 'GOOGLE NEWS RSS', state.news.length > 0, state.news.length, t('sources.newsCache'), state.snapshot?.generatedAt || null, 45 * 60000);
@@ -971,6 +991,9 @@ function bind() {
   $('#theme-button').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   $('#priority-toggle').onchange = event => { state.priority = event.target.checked; state.selected = null; renderAll(); };
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
+  $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = event => { state.showIssTrail = event.target.checked; renderGlobeData(); };
+  $('#iss-video-button').onclick = startIssVideo; $('#iss-dialog').addEventListener('close', stopIssVideo);
+  for(const id of ['event-dialog','conflict-dialog','news-dialog']) $( '#'+id ).addEventListener('close',event=>event.currentTarget.querySelectorAll('iframe.report-player').forEach(frame=>frame.remove()));
   $('#temperature-only-button').onclick = () => setTemperatureOnly(!state.temperatureOnly);
   $('#temperature-toggle').onchange = event => setEnvironment('temperature', event.target.checked);
   $('#aurora-toggle').onchange = event => setEnvironment('aurora', event.target.checked);

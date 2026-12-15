@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
+import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const root = process.cwd();
 const errors = [];
@@ -61,7 +62,7 @@ async function validateHtml() {
     'map', 'globe', 'view-button', 'category-list', 'event-feed', 'source-list', 'language-select',
     'temperature-toggle', 'temperature-only-button', 'aurora-toggle', 'air-toggle', 'regions-toggle', 'conflicts-toggle',
     'daylight-toggle', 'satellite-toggle', 'iss-toggle', 'my-world-dialog', 'event-dialog',
-    'analytics-consent'
+    'analytics-consent', 'iss-dialog', 'iss-panel-button', 'iss-trail-toggle', 'event-media-links', 'news-media-links', 'conflict-media-links'
   ];
   for (const id of requiredIds) assert(indexIds.has(id), `index.html: elemento essencial ausente #${id}`);
   assert(/<meta\s+name=["']description["']/i.test(index), 'index.html: descrição SEO ausente');
@@ -192,6 +193,36 @@ async function validateSnapshot() {
     assert(/^https?:\/\//i.test(article.url || ''), `snapshot.news[${index}]: URL inválida`);
     assert(validDate(article.seendate), `snapshot.news[${index}]: horário inválido`);
   }
+  if (requireGeneratedSnapshot || snapshot.brazilNews !== undefined) {
+    assert(Array.isArray(snapshot.brazilNews), 'snapshot: notícias brasileiras ausentes ou inválidas');
+    const counts = {};
+    for (const article of Array.isArray(snapshot.brazilNews) ? snapshot.brazilNews : []) {
+      assert(Object.hasOwn(BRAZIL_STATES, article.brState), 'snapshot: UF inválida');
+      assert(['hazmat','health','natural','fire','accident','security'].includes(article.brCategory), 'snapshot: categoria regional inválida');
+      assert(article.language === 'pt-BR' && /^https:\/\//i.test(article.url || '') && validDate(article.seendate), 'snapshot: metadados regionais inválidos');
+      counts[article.brState] = (counts[article.brState] || 0) + 1;
+      assert(counts[article.brState] <= 5, 'snapshot: limite regional excedido');
+      assert(!('lat' in article) && !('lon' in article), 'snapshot: notícia regional não deve inventar coordenadas');
+    }
+    for (const code of Object.keys(BRAZIL_STATES)) assert(['fulfilled','rejected'].includes(snapshot.brazilNewsSources?.[code]), 'snapshot: estado da fonte ausente: ' + code);
+  }
+  if (requireGeneratedSnapshot || snapshot.brazilCityHighlights !== undefined) {
+    assert(Array.isArray(snapshot.brazilCityHighlights) && snapshot.brazilCityHighlights.length <= 12, 'snapshot: destaques municipais inválidos');
+    for (const city of snapshot.brazilCityHighlights || []) {
+      assert(city.reference === 'municipality' && validCoordinate(city) && Object.hasOwn(BRAZIL_STATES,city.uf), 'snapshot: referência municipal inválida');
+      assert(Array.isArray(city.articles) && city.articles.length >= 2 && new Set(city.articles.map(a=>a.domain)).size >= 2, 'snapshot: destaque sem duas fontes');
+      assert(['natural','fire','accident'].includes(city.category), 'snapshot: categoria municipal inválida');
+    }
+  }
+  if (requireGeneratedSnapshot || snapshot.mediaFeedStatus !== undefined) {
+    assert(snapshot.mediaFeedStatus && Object.keys(snapshot.mediaFeedStatus).length === 8,'snapshot: status de fontes audiovisuais ausente');
+    for (const article of [...(snapshot.news||[]),...(snapshot.brazilNews||[]),...(snapshot.conflictNews||[])]) {
+      assert(Array.isArray(article.relatedVideos)&&article.relatedVideos.length<=3,'snapshot: vídeos associados inválidos');
+      assert(Array.isArray(article.relatedReports)&&article.relatedReports.length<=3,'snapshot: matérias associadas inválidas');
+      for(const v of article.relatedVideos||[])assert(/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(v.url)&&validDate(v.published)&&v.source,'snapshot: link de vídeo inválido');
+      for(const r of article.relatedReports||[])assert(/^https:\/\/(?:g1\.globo\.com|agenciabrasil\.ebc\.com\.br)\//.test(r.url)&&validDate(r.published)&&(!r.excerpt||r.excerpt.split(/\s+/).length<=18),'snapshot: trecho ou fonte jornalística inválido');
+    }
+  }
   pass(`${snapshot.events?.length || 0} ocorrências e camadas ambientais verificadas`);
 }
 
@@ -205,7 +236,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs']);
+validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

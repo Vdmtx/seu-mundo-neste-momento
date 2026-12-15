@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {municipalHighlights} from './municipal-news.mjs';
+const now=Date.parse('2026-12-15T12:00:00Z');
+const cities=[[1721000,'Palmas','TO',-10.24,-48.3558],[4117602,'Palmas','PR',-26.4839,-51.9888]];
+const a={brState:'TO',brCategory:'natural',brSignificant:true,title:'Enchente em Palmas, Tocantins, deixa milhares de desabrigados',domain:'Jornal A',url:'https://example.com/a',seendate:new Date(now-60000).toISOString(),language:'pt-BR'};
+const b={...a,title:'Enchente em Palmas, Tocantins, deixa milhares desabrigados após chuvas',domain:'Jornal B',url:'https://example.org/b'};
+test('duas fontes, impacto e UF correta; referência municipal',()=>{const r=municipalHighlights([a,b],cities,now);assert.equal(r.length,1);assert.equal(r[0].id,'br-city-1721000-natural');assert.equal(r[0].reference,'municipality');assert.equal(r[0].articles.length,2);});
+test('não cria ponto a partir de uma fonte, duplicata, notícia comum ou conflito',()=>{for(const rows of [[a],[a,{...b,domain:a.domain}],[{...a,title:'Enchente em Palmas'},{...b,title:'Enchente em Palmas'}],[{...a,brCategory:'security'},{...b,brCategory:'security'}]])assert.equal(municipalHighlights(rows,cities,now).length,0);});
+test('notícias antigas e município ausente não geram destaque',()=>{assert.equal(municipalHighlights([{...a,seendate:'2026-12-10T00:00:00Z'},b],cities,now).length,0);assert.equal(municipalHighlights([a,b],[],now).length,0);});

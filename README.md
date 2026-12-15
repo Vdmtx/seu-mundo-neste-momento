@@ -59,3 +59,24 @@ Alterações de código também executam o workflow independente “Validar esta
 ```sh
 node scripts/validate-site.mjs
 ```
+
+
+## Cobertura brasileira — fase 1
+
+Coleta dedicada a 26 estados e Distrito Federal, com até cinco manchetes por UF das últimas 24 horas. Filtro temático conservador, confirmação textual da UF, prioridade a manchetes com indicadores de impacto e remoção de duplicatas exatas. O marcador representa a unidade federativa, não a cidade ou as coordenadas do evento. Alertas oficiais continuam separados. Falhas individuais de RSS são registradas em `brazilNewsSources`; ausência de notícia não significa ausência de evento. Manchetes permanecem em português original, com contexto editorial traduzido na interface PT/EN/ES. Ainda não há tradução automática integral, resumo de artigo, verificação de vídeo/câmera ou destaques municipais jornalísticos; não se afirma cobertura completa. Nenhuma API paga nova. Testes: `node --test scripts/brazil-news.test.mjs`.
+
+
+## Fase 2 — observatório ISS e contexto audiovisual
+
+Painel ISS por clique no globo/mapa ou botão próprio: transmissão oficial NASA em player externo acionado pelo usuário, links para últimas fotografias publicadas, mapa de fotos por coordenadas e tours gravados ESA. Trajetória opcional e desligada inicialmente. Fotografias não são garantidas para a passagem atual. A API NASA de fotografia requer chave; não foi usada.
+
+Fichas de ocorrências e notícias: origem, data, resumo mínimo atribuído à manchete, link do veículo quando fornecido pelo RSS, indicação de matérias cujo título menciona vídeo, links diretos quando o RSS fornece URL de vídeo, busca externa contextualizada e diretórios de câmeras para eventos naturais de fontes oficiais. USGS Kilauea e Visit Reykjanes têm links específicos. Não se declara que busca externa é câmera ou reportagem confirmada. Não há câmeras de conflitos. Tradução sob demanda usa Translator/LanguageDetector do navegador quando disponível; não há API paga ou tradução garantida em todos os dispositivos. Resumo de texto integral ainda exige fonte licenciada e acesso ao artigo.
+
+Destaques municipais brasileiros: base de municípios com licença MIT, coordenadas de referência, duas fontes com títulos semelhantes, categoria não sensível e sinal de impacto elevado, máximo 12; não constituem alertas oficiais nem posição exata da ocorrência. A base está fixada no commit de terceiros documentado em data/br-municipios-LICENSE.txt. O filtro conservador pode omitir notícias. Nenhuma credencial ou custo novo.
+
+A galeria ISS também tenta coletar miniaturas reais e datas do catálogo público NASA, sem chave, com validação do identificador e data de captura. O catálogo não é transmissão ao vivo; se indisponível, os links oficiais permanecem. O layout da fonte pode mudar.
+
+
+## Fase 3 — coleta audiovisual automática
+
+Feeds Atom públicos de TV Jovem Record (TO), TV Brasil, Jornalismo TV Cultura, Reuters, BBC News e DW News, e RSS da Agência Brasil e G1. Os canais são identificados pelos IDs de origem; são consultados sem chave. Somente publicações recentes, com tópico em escopo e alta semelhança lexical são associadas. Notícias estaduais exigem também menção explícita da UF ou município identificado; ausência de associação é informada, não substituída por vídeo aleatório. Reprodutor externo sob demanda. As associações são sugestões editoriais automáticas, não confirmação independente do conteúdo; transmissões podem estar indisponíveis. A coleta de notícias usa somente manchete, data, URL, e trecho breve (máximo 18 palavras) publicado no RSS da fonte; não reproduz artigos inteiros nem simula resumo de texto não acessado. Tradução local sob demanda inclui esses trechos quando disponíveis. Câmeras individuais adicionais do USGS para Kīlauea e Yellowstone, apenas quando o evento natural menciona o local; nenhuma câmera próxima para conflitos. Fotos NASA de arquivo até 500 km da posição consultada são priorizadas quando disponíveis, com distância aproximada e data. Cobertura audiovisual ainda não é universal; APIs comerciais requerem autorização e credenciais. O workflow imprime o resultado de fontes reais, sem bloquear fontes oficiais quando mídia externa está indisponível.

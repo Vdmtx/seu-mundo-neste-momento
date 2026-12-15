@@ -1,5 +1,10 @@
 import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { loadBrazilNews } from './brazil-news.mjs';
+import { municipalHighlights } from './municipal-news.mjs';
+import { loadIssPhotos } from './iss-photos.mjs';
+import { collectMediaFeeds, matchCoverage } from './media-feeds.mjs';
+import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
   const url = new URL('https://news.google.com/rss/search');
@@ -68,14 +73,16 @@ const utcTimestamp = value => {
   return Number.isNaN(+date) ? new Date().toISOString() : date.toISOString();
 };
 
-function parseNews(xml, language) {
+function parseNews(xml, language, strictDate = false) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap(([, item]) => {
     const title = xmlTag(item, 'title');
     const url = xmlTag(item, 'link');
     const published = xmlTag(item, 'pubDate');
     const source = xmlTag(item, 'source');
-    if (!title || !/^https?:\/\//i.test(url)) return [];
-    return [{ title, url, domain: source || 'Google News', seendate: utcTimestamp(published), language }];
+    const rawPublisher = item.match(/<source\b[^>]*\burl=["']([^"']+)["']/i)?.[1] || '';
+    const publisherUrl = /^https:\/\//i.test(rawPublisher) ? xmlText(rawPublisher) : null;
+    if (!title || !/^https?:\/\//i.test(url) || (strictDate && (!published || !Number.isFinite(Date.parse(published))))) return [];
+    return [{ title, url, domain: source || 'Google News', publisherUrl, seendate: strictDate ? new Date(published).toISOString() : utcTimestamp(published), language }];
   });
 }
 
@@ -255,6 +262,15 @@ async function loadTemperatureGrid() {
   return grid;
 }
 
+const mediaFeedsTask = collectMediaFeeds();
+const issPhotoTask = loadIssPhotos().then(photos=>({photos,status:'fulfilled'})).catch(error=>{console.warn('NASA photo gallery:',error.message);return {photos:[],status:'rejected'};});
+const brazilNewsTask = loadBrazilNews(async url => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/rss+xml,text/xml', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' } });
+  if (!response.ok) throw new Error('RSS HTTP ' + response.status);
+  const xml = await response.text();
+  if (!/<rss\b/i.test(xml)) throw new Error('RSS inválido');
+  return parseNews(xml, 'pt-BR', true);
+});
 const results = await Promise.allSettled([
   get(URLS.usgs), get(URLS.eonet), get(URLS.iss), get(URLS.kp), get(URLS.mag), get(URLS.plasma),
   get(URLS.aurora), get(URLS.gdacs), get(URLS.tsunamiPaaq, true), get(URLS.tsunamiPheb, true), loadAirQuality(),
@@ -331,7 +347,23 @@ const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
   return (result.status === 'fulfilled' ? parseNews(result.value, language) : []).map(article => ({ ...article, topic: 'conflict-media' })).sort((a, b) => new Date(b.seendate) - new Date(a.seendate)).slice(0, 20);
 });
 
+const brazilNews = await brazilNewsTask;
+const municipalities = JSON.parse(await readFile('data/br-municipios.json','utf8'));
+const mediaFeeds = await mediaFeedsTask;
+function enrichCoverage(article){
+  const candidate = {...article,brStateName:BRAZIL_STATES[article.brState]};
+  return {...article,relatedVideos:matchCoverage(candidate,mediaFeeds.videos),relatedReports:matchCoverage(candidate,mediaFeeds.news)};
+}
+const enrichedBrazil = brazilNews.articles.map(enrichCoverage);
+const cityHighlights = municipalHighlights(enrichedBrazil, municipalities);
+const issPhotoData = await issPhotoTask;
 const snapshot = {
+  issPhotos: issPhotoData.photos,
+  issPhotoStatus: issPhotoData.status,
+  brazilCityHighlights: cityHighlights,
+  mediaFeedStatus: mediaFeeds.status,
+  brazilNews: enrichedBrazil,
+  brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),
   events: events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
   iss: iss.status === 'fulfilled' ? { lat: iss.value.latitude, lon: iss.value.longitude, altitude: iss.value.altitude, velocity: iss.value.velocity, timestamp: new Date(iss.value.timestamp * 1000).toISOString() } : null,
@@ -339,8 +371,8 @@ const snapshot = {
   aurora: auroraPoints,
   airQuality: settled(air) || [],
   temperatureGrid: settled(temperatureGrid),
-  news,
-  conflictNews,
+  news: news.map(enrichCoverage),
+  conflictNews: conflictNews.map(enrichCoverage),
   sources: Object.fromEntries(['usgs', 'eonet', 'iss', 'kp', 'mag', 'plasma', 'ovation', 'gdacs', 'tsunamiPaaq', 'tsunamiPheb', 'airQuality', 'newsPt', 'newsEn', 'newsEs', 'conflictPt', 'conflictEn', 'conflictEs', 'temperatureGrid'].map((name, index) => [name, results[index].status]))
 };
 
