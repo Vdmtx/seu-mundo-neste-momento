@@ -23,7 +23,10 @@ try{
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof Globe==='function'&&typeof L!=='undefined',{},{timeout:45000});
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
   assert.equal(await page.locator('.sources-block').isVisible(),false);
-  await page.locator('#advanced-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),true);
+  assert.equal(await page.locator('#map-filters').getAttribute('open'),null);
+  await page.locator('#map-filters summary').click();assert.notEqual(await page.locator('#map-filters').getAttribute('open'),null);
+  await page.locator('#map-filters summary').click();
+  await page.locator('#advanced-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),true);assert.notEqual(await page.locator('#map-filters').getAttribute('open'),null);
   assert.equal(await page.evaluate(()=>localStorage.getItem('smnm-experience-mode')),'advanced');
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),false);
   console.log(name+' PASS citizen/advanced switching and persistence');
@@ -54,6 +57,7 @@ try{
     if(touch)await marker.tap({timeout:12000});else await marker.click({timeout:12000});
     await page.waitForFunction(sel=>document.querySelector(sel).open,test.dialog,{timeout:10000});
     if(test.mode==='event'){assert.match(await page.locator('#event-detail-location').textContent(),/Palmas/);assert.match(await page.locator('#event-media-links').textContent(),/Windy|WINDY|CÂMERAS/);assert.match(await page.locator('#event-plain-what').textContent(),/Palmas/);assert.equal(await page.locator('#event-technical').getAttribute('open'),null);await page.locator('#event-technical summary').click();assert.notEqual(await page.locator('#event-technical').getAttribute('open'),null);}
+    if(test.mode==='region'||test.mode==='conflict'||test.mode==='event'){const id=test.mode==='region'?'news':test.mode;const transcript=await page.locator('#'+id+'-audio-text').textContent();assert.match(transcript,/Palmas/);assert.ok(transcript.length>80);assert.equal(await page.locator('#'+id+'-listen').isEnabled(),true);}
     console.log(name+' OPEN PASS '+test.mode);
     await page.locator(test.close).click({timeout:10000});
     await page.waitForFunction(sel=>!document.querySelector(sel).open,test.dialog);
