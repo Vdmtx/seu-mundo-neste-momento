@@ -95,3 +95,8 @@ Revisão 3D: camada de botões independente do renderizador WebGL/CSS2D, projeç
 O primeiro teste Chromium abriu a ficha real, mas detectou sobreposição do botão de tradução ao botão de fechar; os controles de fechamento foram corrigidos para permanecer acima do conteúdo e com área de toque adequada.
 
 Revisão móvel: o consentimento de medição foi colocado no fluxo da página em telas pequenas, sem sobrepor o globo; o teste Chromium cobre mouse, toque em retrato e toque em paisagem (856×384), com diagnóstico do elemento que intercepta a seleção.
+
+
+## Revisão de integridade — versão 36
+
+Validação compartilhada de números, datas, coordenadas e registros: ausência não é zero nem horário atual. Fallback USGS/EONET limitado a 45 minutos da última coleta, identificado como contingência, sem novos alertas críticos vindos de dados em cache. Snapshot expirado não fornece alertas ativos. Posição ISS vencida ou inválida não é exibida. O clima ignora respostas anteriores à seleção atual. Notícias sem local comprovado permanecem na cobertura editorial, sem criar marcadores de desastre em centroides nacionais. Ambos os pipelines executam testes antes da publicação e conferem os arquivos de interface e de dados no Pages. O monitor permanece informativo, não um sistema certificado de alerta emergencial.

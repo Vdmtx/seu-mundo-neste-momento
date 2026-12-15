@@ -31,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Executar regressões antes de publicar
+        run: node --test scripts/*.test.mjs
       - name: Instalar teste Chromium real (fora do artefato)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: npm install --prefix "$RUNNER_TEMP/smnm-browser" --no-save --no-package-lock playwright@1.55.0

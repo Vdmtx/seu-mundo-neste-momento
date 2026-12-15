@@ -20,7 +20,7 @@ jobs:
       - name: Validar código, interface, traduções e dados
         run: node scripts/validate-site.mjs
       - name: Testar seleção térmica e verificação pós-publicação
-        run: node --test scripts/reliability.test.mjs scripts/brazil-news.test.mjs scripts/municipal-news.test.mjs scripts/iss-photos.test.mjs scripts/media-feeds.test.mjs
+        run: node --test scripts/*.test.mjs
       - name: Instalar teste Chromium real (fora do artefato)
         run: npm install --prefix "$RUNNER_TEMP/smnm-browser" --no-save --no-package-lock playwright@1.55.0
       - name: Testar marcadores 3D com mouse e toque no navegador
