@@ -214,6 +214,15 @@ async function validateSnapshot() {
       assert(['natural','fire','accident'].includes(city.category), 'snapshot: categoria municipal inválida');
     }
   }
+  if (requireGeneratedSnapshot || snapshot.mediaFeedStatus !== undefined) {
+    assert(snapshot.mediaFeedStatus && Object.keys(snapshot.mediaFeedStatus).length === 8,'snapshot: status de fontes audiovisuais ausente');
+    for (const article of [...(snapshot.news||[]),...(snapshot.brazilNews||[]),...(snapshot.conflictNews||[])]) {
+      assert(Array.isArray(article.relatedVideos)&&article.relatedVideos.length<=3,'snapshot: vídeos associados inválidos');
+      assert(Array.isArray(article.relatedReports)&&article.relatedReports.length<=3,'snapshot: matérias associadas inválidas');
+      for(const v of article.relatedVideos||[])assert(/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(v.url)&&validDate(v.published)&&v.source,'snapshot: link de vídeo inválido');
+      for(const r of article.relatedReports||[])assert(/^https:\/\/(?:g1\.globo\.com|agenciabrasil\.ebc\.com\.br)\//.test(r.url)&&validDate(r.published)&&(!r.excerpt||r.excerpt.split(/\s+/).length<=18),'snapshot: trecho ou fonte jornalística inválido');
+    }
+  }
   pass(`${snapshot.events?.length || 0} ocorrências e camadas ambientais verificadas`);
 }
 
@@ -227,7 +236,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs']);
+validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

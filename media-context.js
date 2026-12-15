@@ -17,7 +17,13 @@ function directVideoUrl(url){
 function cameraDirectory(lat,lon){const url=new URL('https://www.windy.com/-Webcams/webcams');url.searchParams.set('lat',lat);url.searchParams.set('lon',lon);url.searchParams.set('zoom','8');return url.href;}
 function videoLinks(container,articles,query){
   const found=new Set();
+  for(const v of (articles||[]).flatMap(a=>a.relatedVideos||[])){
+    const direct=directVideoUrl(v.url); if(!direct||found.has(direct)||found.size>=3)continue;
+    found.add(direct);mediaLink(container,v.source+' · '+v.title+' · '+fmtTime(v.published,true)+' · '+t('media.relatedVideo'),direct);
+    const b=document.createElement('button');b.type='button';b.className='source-link';b.textContent=t('media.playReport');b.onclick=()=>{const frame=document.createElement('iframe');frame.src='https://www.youtube-nocookie.com/embed/'+new URL(direct).searchParams.get('v');frame.title=v.title;frame.loading='lazy';frame.allow='fullscreen; encrypted-media; picture-in-picture';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.className='report-player';b.replaceWith(frame);};container.append(b);
+  }
   for(const a of articles||[]){
+    if(found.size>=3)break;
     const direct=directVideoUrl(a.url);
     if(direct&&!found.has(direct)){found.add(direct);mediaLink(container,(a.domain||t('news.source'))+' · '+t('media.videoDirect'),direct);}
     else if(/\b(v[ií]deo|v[ií]deos|video|videos|assista|watch|ver video)\b/i.test(a.title||'')&&!found.has(a.url)){
@@ -36,7 +42,12 @@ function renderEventMedia(event,articles){
   const natural=['earthquakes','wildfires','storms','volcanoes','floods','landslides','damFailures','tsunamis'].includes(event.category);
   if(official&&natural&&Number.isFinite(event.lat)&&Number.isFinite(event.lon)){
     const place=normalizedText(event.location+' '+event.title);
-    if(event.category==='volcanoes'&&/kilauea|halema/.test(place))mediaLink(container,'USGS · '+t('media.cameraSource'),'https://www.usgs.gov/volcanoes/kilauea/multimedia/webcams');
+    if(event.category==='volcanoes'&&/kilauea|halema/.test(place)){
+      mediaLink(container,'USGS · V3cam — Kīlauea, Halemaʻumaʻu · '+t('media.cameraIdentified'),'https://www.usgs.gov/observatories/hvo/v3cam-kilauea-volcano-hawaii-south-halemaumau-crater');
+      mediaLink(container,'USGS · '+t('media.cameraSource'),'https://www.usgs.gov/observatories/hvo/multimedia/webcams');
+    }
+    if(event.category==='volcanoes'&&/yellowstone/.test(place))mediaLink(container,'USGS · Yellowstone Lake · '+t('media.cameraIdentified'),'https://www.usgs.gov/media/webcams/webcam-yellowstone-lake');
+    if(event.category==='volcanoes'&&/yellowstone/.test(place))mediaLink(container,'USGS · Biscuit Basin · '+t('media.cameraIdentified'),'https://www.usgs.gov/media/webcams/biscuit-basin-webcam-0');
     if(event.category==='volcanoes'&&/reykjanes|fagradalsfjall|grindavik|sundhnuk/.test(place))mediaLink(container,'Visit Reykjanes · '+t('media.cameraSource'),'https://www.visitreykjanes.is/en/volcano-eruption/eruption-information-everything-you-need-to-know/webcams-from-the-eruption-site');
     mediaLink(container,t('media.cameraSearch'),cameraDirectory(event.lat,event.lon));
     mediaText(container,t('media.cameraNote'));
@@ -52,10 +63,15 @@ function renderConflictMedia(point){
 function renderNewsMedia(article){
   const container=$('#news-media-links');container.replaceChildren();
   $('#news-brief').textContent=t('media.headlineBrief',{source:article.domain||t('news.source'),title:article.title});
+  const reportList=$('#news-related-reports');reportList.replaceChildren();
+  const reports=(article.relatedReports||[]).filter(r=>r.source&&r.title&&safeUrl(r.url)!=='#');
+  for(const r of reports){mediaLink(reportList,r.source+' · '+r.title+' · '+fmtTime(r.published,true),r.url);if(r.excerpt)mediaText(reportList,t('media.sourceExcerpt')+' '+r.excerpt);}
+  if(!reports.length)mediaText(reportList,t('media.noMoreContext'));
   if(article.publisherUrl)mediaLink(container,t('media.publisher'),article.publisherUrl);
   videoLinks(container,[article],article.title+' '+(article.domain||''));
   mediaText(container,t('media.noCamera'));
-  renderTranslationControl($('#news-translation'),article.title,article.language==='pt-BR'?'pt':article.language,false);
+  const sourceText=[article.title,...reports.map(r=>r.excerpt||r.title)].filter(Boolean).join('\n\n');
+  renderTranslationControl($('#news-translation'),sourceText,article.language==='pt-BR'?'pt':article.language,false);
 }
 function renderTranslationControl(container,original,sourceLanguage,detect){
   const request=++mediaTranslationRequest;
@@ -99,12 +115,15 @@ function stopIssVideo(){$('#iss-video-frame').replaceChildren();$('#iss-video-bu
 
 function renderIssPhotoGrid(){
   const grid=$('#iss-photo-grid');grid.replaceChildren();
-  const photos=(state.snapshot?.issPhotos||[]).filter(p=>/^https:\/\/eol\.jsc\.nasa\.gov\/DatabaseImages\/thumb\/ISS\d{3}\/ISS\d{3}-E-\d+\.jpg$/i.test(p.thumbnail||'')&&/^https:\/\/eol\.jsc\.nasa\.gov\/SearchPhotos\/photo\.pl\?/.test(p.url||'')&&/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')).slice(0,6);
+  const available=(state.snapshot?.issPhotos||[]).filter(p=>/^https:\/\/eol\.jsc\.nasa\.gov\/DatabaseImages\/thumb\/ISS\d{3}\/ISS\d{3}-E-\d+\.jpg$/i.test(p.thumbnail||'')&&/^https:\/\/eol\.jsc\.nasa\.gov\/SearchPhotos\/photo\.pl\?/.test(p.url||'')&&/^\d{4}-\d{2}-\d{2}$/.test(p.date||''));
+  const iss=state.iss,near=iss&&Number.isFinite(iss.lat)&&Number.isFinite(iss.lon)?available.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).map(p=>({...p,distance:distanceKm(iss.lat,iss.lon,p.lat,p.lon)})).filter(p=>p.distance<=500).sort((a,b)=>a.distance-b.distance||b.date.localeCompare(a.date)).slice(0,3):[];
+  const photos=[...near,...available.filter(p=>!near.some(n=>n.id===p.id))].slice(0,6);
+  if(near.length)mediaText(grid,t('media.issNearbyArchive'));
   if(!photos.length){mediaText(grid,t('media.issNoPhotos'));return;}
   for(const photo of photos){
     const a=document.createElement('a');a.href=photo.url;a.target='_blank';a.rel='noopener noreferrer';
     const img=document.createElement('img');img.loading='lazy';img.src=photo.thumbnail;img.alt=photo.id;img.onerror=()=>{img.hidden=true;};
-    const label=document.createElement('small');label.textContent='NASA · '+photo.id+' · '+photo.date;
+    const label=document.createElement('small');label.textContent='NASA · '+photo.id+' · '+photo.date+(Number.isFinite(photo.distance)?' · ~'+Math.round(photo.distance)+' km · '+t('media.issArchive'):'');
     a.append(img,label);grid.append(a);
   }
 }

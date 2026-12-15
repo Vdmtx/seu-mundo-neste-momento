@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
 import { municipalHighlights } from './municipal-news.mjs';
 import { loadIssPhotos } from './iss-photos.mjs';
+import { collectMediaFeeds, matchCoverage } from './media-feeds.mjs';
+import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
   const url = new URL('https://news.google.com/rss/search');
@@ -260,6 +262,7 @@ async function loadTemperatureGrid() {
   return grid;
 }
 
+const mediaFeedsTask = collectMediaFeeds();
 const issPhotoTask = loadIssPhotos().then(photos=>({photos,status:'fulfilled'})).catch(error=>{console.warn('NASA photo gallery:',error.message);return {photos:[],status:'rejected'};});
 const brazilNewsTask = loadBrazilNews(async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/rss+xml,text/xml', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' } });
@@ -346,13 +349,20 @@ const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
 
 const brazilNews = await brazilNewsTask;
 const municipalities = JSON.parse(await readFile('data/br-municipios.json','utf8'));
-const cityHighlights = municipalHighlights(brazilNews.articles, municipalities);
+const mediaFeeds = await mediaFeedsTask;
+function enrichCoverage(article){
+  const candidate = {...article,brStateName:BRAZIL_STATES[article.brState]};
+  return {...article,relatedVideos:matchCoverage(candidate,mediaFeeds.videos),relatedReports:matchCoverage(candidate,mediaFeeds.news)};
+}
+const enrichedBrazil = brazilNews.articles.map(enrichCoverage);
+const cityHighlights = municipalHighlights(enrichedBrazil, municipalities);
 const issPhotoData = await issPhotoTask;
 const snapshot = {
   issPhotos: issPhotoData.photos,
   issPhotoStatus: issPhotoData.status,
   brazilCityHighlights: cityHighlights,
-  brazilNews: brazilNews.articles,
+  mediaFeedStatus: mediaFeeds.status,
+  brazilNews: enrichedBrazil,
   brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),
   events: events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
@@ -361,8 +371,8 @@ const snapshot = {
   aurora: auroraPoints,
   airQuality: settled(air) || [],
   temperatureGrid: settled(temperatureGrid),
-  news,
-  conflictNews,
+  news: news.map(enrichCoverage),
+  conflictNews: conflictNews.map(enrichCoverage),
   sources: Object.fromEntries(['usgs', 'eonet', 'iss', 'kp', 'mag', 'plasma', 'ovation', 'gdacs', 'tsunamiPaaq', 'tsunamiPheb', 'airQuality', 'newsPt', 'newsEn', 'newsEs', 'conflictPt', 'conflictEn', 'conflictEs', 'temperatureGrid'].map((name, index) => [name, results[index].status]))
 };
 

@@ -993,6 +993,7 @@ function bind() {
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
   $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = event => { state.showIssTrail = event.target.checked; renderGlobeData(); };
   $('#iss-video-button').onclick = startIssVideo; $('#iss-dialog').addEventListener('close', stopIssVideo);
+  for(const id of ['event-dialog','conflict-dialog','news-dialog']) $( '#'+id ).addEventListener('close',event=>event.currentTarget.querySelectorAll('iframe.report-player').forEach(frame=>frame.remove()));
   $('#temperature-only-button').onclick = () => setTemperatureOnly(!state.temperatureOnly);
   $('#temperature-toggle').onchange = event => setEnvironment('temperature', event.target.checked);
   $('#aurora-toggle').onchange = event => setEnvironment('aurora', event.target.checked);
