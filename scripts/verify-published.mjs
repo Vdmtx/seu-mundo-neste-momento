@@ -8,7 +8,7 @@ const snapshotPath = 'data/snapshot.json';
 const texturePath = 'data/temperature-globe.webp';
 
 export async function verifyPublished(base, {
-  read = readFile, fetcher = fetch, sleep = delay, attempts = 6,
+  read = readFile, fetcher = fetch, sleep = delay, attempts = 6, verifyApp = false,
 } = {}) {
   const site = new URL(base.replace(/\/?$/, '/'));
   if (!['http:', 'https:'].includes(site.protocol)) throw new Error('URL pública inválida');
@@ -26,6 +26,7 @@ export async function verifyPublished(base, {
   }
   const files = [[snapshotPath, snapshotBytes], [gridPath, gridBytes]];
   if (!fallback && temperatureGrid.texture === texturePath) files.push([texturePath, await read(texturePath)]);
+  if (verifyApp) for (const path of ['index.html','app.js','i18n.js','media-context.js','media-context.css']) files.push([path,await read(path)]);
   const expected = files.map(([path, bytes]) => [path, hash(bytes)]);
   let latest = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -48,7 +49,7 @@ export async function verifyPublished(base, {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     if (!process.argv[2]) throw new Error('Informe a URL pública do deploy');
-    const { generatedAt, paths } = await verifyPublished(process.argv[2]);
+    const { generatedAt, paths } = await verifyPublished(process.argv[2],{verifyApp:process.argv.includes('--app')});
     console.log(`GitHub Pages verificado: ${generatedAt} · ${paths.join(', ')}`);
   } catch (error) {
     console.error(error.message);

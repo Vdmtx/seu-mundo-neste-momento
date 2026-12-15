@@ -115,6 +115,7 @@ async function loadSnapshot() {
     next.events = (next.events || []).map(event => ({ ...event, timestamp: utcTimestamp(event.timestamp) }));
     state.snapshot = next;
     state.airQuality = next.airQuality || [];
+    renderLocalAir();
     state.temperatureGrid = next.temperatureGrid || null;
     state.temperature = [];
     state.news = next.news || [];
@@ -795,7 +796,7 @@ function selectConflictRegion(point) {
 }
 
 function environmentPoints() {
-  if (!state.temperatureOnly && state.showAir) return state.airQuality.map((point, index) => ({ ...point, id: `air-${index}`, kind: 'air', color: airColor(point.aqi), metric: `AQI ${Math.round(point.aqi)}`, title: t('air.title'), location: `PM2.5 ${point.pm25 == null ? '—' : point.pm25.toFixed(1)} µg/m³` }));
+  // Keep the environmental grid as data, never as spheres or circular map markers.
   return [];
 }
 
@@ -884,7 +885,7 @@ function renderGlobeData() {
   if (map) {
     environmentMarkers.forEach(marker => marker.remove());
     renderMapEventMarkers();
-    environmentMarkers = environmental.filter(point => point.kind !== 'temperature').map(point => L.circleMarker([point.lat, point.lon], { radius: point.kind === 'aurora' ? 2.5 : 3.5, stroke: false, fillColor: point.color, fillOpacity: .7 }).bindTooltip(`${esc(point.title)} · ${esc(point.metric)} · ${esc(point.location)}`).addTo(map));
+    environmentMarkers = [];
     if (issMapMarker) { issMapMarker.remove(); issMapMarker = null; }
     if (!state.temperatureOnly && state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', openIssPanel).addTo(map);
     if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
@@ -895,7 +896,22 @@ function renderGlobeData() {
 function focusCoordinate(lat, lon, altitude = 1.8) { if (state.view === 'globe' && globe) globe.pointOfView({ lat, lng: lon, altitude }, 900); if (state.view === 'map' && map) map.flyTo([lat, lon], 5, { duration: .8 }); renderCoordinate(lat, lon); }
 function renderCoordinate(lat, lon) { $('#coordinate-readout').textContent = `LAT ${lat.toFixed(4)}° · LON ${lon.toFixed(4)}°`; $('#camera-link').href = `https://www.windy.com/-Webcams/webcams?lat=${lat}&lon=${lon}&zoom=8`; }
 
+let airSelectedCoordinate = null;
+function renderLocalAir(lat, lon) {
+  if(Number.isFinite(lat)&&Number.isFinite(lon))airSelectedCoordinate={lat,lon};
+  const card=$('#local-air-card');card.hidden=!state.showAir||state.temperatureOnly||!airSelectedCoordinate;
+  if(card.hidden)return;
+  const p=airSelectedCoordinate;
+  let nearest=null;
+  for(const row of state.airQuality||[]){
+    if(!Number.isFinite(row.lat)||!Number.isFinite(row.lon)||!Number.isFinite(row.aqi))continue;
+    const d=distanceKm(p.lat,p.lon,row.lat,row.lon);
+    if(!nearest||d<nearest.distance)nearest={row,distance:d};
+  }
+  card.textContent=nearest?t('media.localAir',{aqi:Math.round(nearest.row.aqi),pm:nearest.row.pm25==null?'—':Number(nearest.row.pm25).toFixed(1),distance:Math.round(nearest.distance),time:nearest.row.time||nearest.row.timestamp||'—'}):t('layer.airUnavailable');
+}
 async function loadWeather(lat, lon) {
+  renderLocalAir(lat,lon);
   const card = $('#weather-card'); card.hidden = false; card.textContent = t('weather.loading');
   try { const url = new URL(API.weather); url.searchParams.set('latitude', lat); url.searchParams.set('longitude', lon); url.searchParams.set('current', 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'); url.searchParams.set('timezone', 'auto'); const data = await json(url); card.innerHTML = `<strong>${data.current.temperature_2m} °C</strong><br>${esc(t('weather.feels'))} ${data.current.apparent_temperature} °C · ${esc(t('weather.humidity'))} ${data.current.relative_humidity_2m}%<br>${esc(t('weather.wind'))} ${data.current.wind_speed_10m} km/h · ${esc(data.timezone_abbreviation || data.timezone)}`; source('weather', 'OPEN-METEO', true, 1); }
   catch (error) { card.textContent = t('weather.unavailable', { error: error.message }); source('weather', 'OPEN-METEO', false, 0, error.message); }
@@ -926,7 +942,7 @@ function setEnvironment(kind, active) {
   if (temperatureVisible()) loadTemperature();
   if (state.showAurora) $('#aurora-status').textContent = t('layer.auroraCells', { count: state.aurora.length });
   if (state.showAir) $('#air-status').textContent = state.airQuality.length ? t('layer.airPoints', { count: state.airQuality.length }) : t('layer.airUnavailable');
-  renderGlobeData();
+  renderLocalAir(); renderGlobeData();
 }
 
 function satelliteDate() { const date = new Date(Date.now() - 86400000); return date.toISOString().slice(0, 10); }
@@ -991,6 +1007,7 @@ function bind() {
   $('#theme-button').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   $('#priority-toggle').onchange = event => { state.priority = event.target.checked; state.selected = null; renderAll(); };
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
+  $('#iss-stage-button').onclick = openIssPanel; $('#videos-stage-button').onclick = openVideoHub; $('#videos-close').onclick = () => $('#videos-dialog').close(); $('#videos-dialog').addEventListener('close',()=>$('#videos-list').replaceChildren());
   $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = event => { state.showIssTrail = event.target.checked; renderGlobeData(); };
   $('#iss-video-button').onclick = startIssVideo; $('#iss-dialog').addEventListener('close', stopIssVideo);
   for(const id of ['event-dialog','conflict-dialog','news-dialog']) $( '#'+id ).addEventListener('close',event=>event.currentTarget.querySelectorAll('iframe.report-player').forEach(frame=>frame.remove()));

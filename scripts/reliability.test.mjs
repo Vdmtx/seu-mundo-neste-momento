@@ -86,7 +86,7 @@ test('modo Só temperatura limpa as esferas e outras sobreposições, sem altera
   });
   vm.runInContext(block('temperatureVisible','loadTemperature').replace(/async $/, '') + block('environmentPoints','renderMapRegions') + block('renderGlobeData','focusCoordinate'), context);
   vm.runInContext('renderGlobeData()', context);
-  assert.equal(layers.pointsData.length, 1);
+  assert.equal(layers.pointsData.length, 0);
   assert.equal(layers.htmlElementsData.length, 4);
   vm.runInContext('setTemperatureOnly(true); renderGlobeData()', context);
   for (const rows of Object.values(layers)) assert.equal(rows.length, 0);
@@ -97,8 +97,18 @@ test('modo Só temperatura limpa as esferas e outras sobreposições, sem altera
   vm.runInContext('map = {}; renderMapEventMarkers(); map = null', context);
   assert.equal(removed, 1);
   vm.runInContext('setTemperatureOnly(false); renderGlobeData()', context);
-  assert.equal(layers.pointsData.length, 1);
+  assert.equal(layers.pointsData.length, 0);
   assert.equal(layers.htmlElementsData.length, 4);
   assert.equal(controls['#temperature-toggle'].checked, false);
   assert.equal(controls['#temperature-toggle'].disabled, false);
+});
+
+test('no generic environmental circles; ISS and video hub controls are visible in stage',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  assert.doesNotMatch(app,/L\.circleMarker\(/);
+  const stage=html.slice(html.indexOf('class="stage-actions"'),html.indexOf('class="visual-shell"'));
+  assert.match(stage,/id="videos-stage-button"/);assert.match(stage,/id="iss-stage-button"/);
+  assert.match(html,/id="local-air-card"/);assert.match(app,/renderLocalAir\(lat,lon\)/);
 });

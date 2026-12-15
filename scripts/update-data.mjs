@@ -362,6 +362,7 @@ const snapshot = {
   issPhotoStatus: issPhotoData.status,
   brazilCityHighlights: cityHighlights,
   mediaFeedStatus: mediaFeeds.status,
+  mediaVideos: [...new Map(mediaFeeds.videos.map(v=>[v.id,v])).values()].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,90),
   brazilNews: enrichedBrazil,
   brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),
