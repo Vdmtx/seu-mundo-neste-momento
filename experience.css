@@ -42,3 +42,6 @@ body[data-experience="citizen"] .event-actions .source-link,body[data-experience
 .experience-switch button:focus-visible, .experience-audio button:focus-visible, .experience-technical summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @media(max-width:900px){.experience-bar{align-items:start;flex-direction:column;gap:9px;padding:12px 14px}.experience-choice{width:100%}.experience-switch button{flex:1;white-space:normal}.experience-bar p{font-size:13px}body[data-experience="citizen"] .visual-shell{height:66svh;min-height:340px}body[data-experience="citizen"] .stage-actions button{font-size:10px}}
 @media(max-width:900px) and (orientation:landscape) and (max-height:520px){body[data-experience="citizen"] .visual-shell{height:76svh;min-height:300px}}
+
+/* Mobile base stylesheet hides control blocks; advanced mode must expose source integrity. */
+@media(max-width:900px){body[data-experience="advanced"] .sources-block{display:block;max-height:270px;overflow:auto;overscroll-behavior:contain}}
