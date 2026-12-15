@@ -47,6 +47,35 @@ try{
   await lite.click();assert.notEqual(await lite.getAttribute('aria-pressed'),initialLite);
   await lite.click();assert.equal(await lite.getAttribute('aria-pressed'),initialLite);
   await page.waitForFunction(()=>Math.abs(map.getSize().y-document.querySelector('#map').clientHeight)<2);
+  // Deliberately place a dense group at the centre. Fixtures never enter the published dataset.
+  const stats=await page.evaluate(()=>{
+    const centre=map.getCenter();
+    state.events=Array.from({length:403},(_,i)=>({id:'load-'+i,category:i%2?'storms':'earthquakes',severity:i===402?'critical':'low',title:'Alert '+i,location:'Test',lat:centre.lat,lon:centre.lng,metric:'M5',timestamp:new Date().toISOString(),source:'Fixture',url:'https://example.org/'}));
+    renderGlobeData();
+    const pins=mapMarkers.map(m=>m.getElement());
+    const start=performance.now();
+    for(let i=0;i<10;i++)renderMapEventMarkers();
+    const elapsed=performance.now()-start;
+    const same=mapMarkers.every((m,i)=>m.getElement()===pins[i]);
+    const grouped=visibleAlertGroups(filteredEvents());
+    return {same,elapsed,markers:pins.length,total:grouped.reduce((n,g)=>n+g.events.length,0),risk:grouped[0].severity};
+  });
+  assert.ok(stats.same);assert.equal(stats.markers,1);assert.equal(stats.total,403);assert.equal(stats.risk,'critical');
+  const group=page.locator('#map .map-symbol-host').first();
+  if(touch)await group.tap();else await group.click();
+  await page.waitForSelector('.alert-group[open]');
+  assert.match(await page.locator('.alert-group .discovery-item').first().innerText(),/Alert 402/);
+  assert.equal(await page.locator('.alert-group .discovery-item strong').count(),15);
+  await page.locator('.alert-group .discovery-item').last().click();
+  assert.equal(await page.locator('.alert-group .discovery-item strong').count(),30);
+  await page.locator('.alert-group .reading-close').click();
+  await page.evaluate(()=>{
+    state.priority=true;renderMapEventMarkers();
+    if(mapMarkers.length!==1||mapMarkers[0].options.title!=='Alert 402')throw Error('priority filter');
+    state.priority=false;state.events=[];renderMapEventMarkers();
+    if(alertPins.size)throw Error('stale alert pins');
+  });
+  console.log(name+' PASS 403 alerts, critical first, pagination, pin reuse '+JSON.stringify(stats));
   console.log(name+' PASS adaptive sizing, pan and page controls, lite toggle, 3D deferred');
   await page.locator('#view-button').click();
   await page.waitForFunction(()=>state.view==='globe'&&!!globe&&!!globe.renderer()?.getContext(),{},{timeout:20000});

@@ -83,6 +83,7 @@ function symbolSvg(kind, color = '#60e6da', selected = false) {
 function symbolMarkup(kind, color, selected = false) { return `<span class="event-symbol" aria-hidden="true">${symbolSvg(kind, color, selected)}</span>`; }
 const leafletIconCache = new Map();
 function leafletSymbolIcon(kind, color, selected = false, size = 28, count = 1) {
+  count=Math.min(count,100);
   const key = `${kind}-${color}-${selected}-${size}-${count}`;
   const badge = count > 1 ? `<b class="map-symbol-count">${count > 99 ? '99+' : count}</b>` : '';
   if (!leafletIconCache.has(key)) leafletIconCache.set(key, L.divIcon({ className: 'map-symbol-host', html: `<span class="map-symbol ${selected ? 'selected' : ''}">${symbolSvg(kind, color, selected)}${badge}</span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2], tooltipAnchor: [0, -size / 2] }));
@@ -234,7 +235,7 @@ async function loadTemperature() {
 
 async function loadAdmin1(options = {}) {
   const silent = options.silent === true;
-  if (state.admin1.length) { rebuildNewsRegions(); rebuildConflictRegions(); return state.newsRegions; }
+  if (state.admin1.length) return state.newsRegions;
   if (!silent) $('#region-status').textContent = t('layer.regionsLoading');
   try {
     const data = await json('data/admin1.json', 30000);
@@ -488,7 +489,7 @@ function setTheme(theme, persist = true) {
 /* Touch navigation and demand-loaded WebGL. Keep 2D usable on its own. */
 const compactMap=matchMedia('(pointer:coarse), (max-width:900px)');
 const mapLabel=(pt,en,es)=>i18n.language==='pt-BR'?pt:i18n.language==='es'?es:en;
-state.lightMap=Boolean(navigator.connection?.saveData || (navigator.deviceMemory && navigator.deviceMemory<=4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4));
+state.lightMap=Boolean(matchMedia("(pointer:coarse)").matches || navigator.connection?.saveData || (navigator.deviceMemory && navigator.deviceMemory<=4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency<=4));
 try{
  const mode=localStorage.getItem('smnm-light-map');
  if(mode!==null)state.lightMap=mode==='1';
@@ -520,6 +521,7 @@ function syncGlobeActivity(){
  }
 }
 function syncMapTools(){
+ $('#map-frame').classList.toggle('light-map',state.lightMap);
  const pan=$('#map-pan'),expand=$('#map-expand'),lite=$('#map-lite');
  const touch=compactMap.matches,canMove=frameOpen||dragMap||!touch;
  pan.hidden=!touch||frameOpen||state.view!=='map';
@@ -668,27 +670,44 @@ function temperatureAt(lat, lon) {
   const valid = values.filter(Number.isFinite); if (!valid.length) return null; if (valid.length < 4) return valid[0];
   return values[0] * (1 - dx) * (1 - dy) + values[1] * dx * (1 - dy) + values[2] * (1 - dx) * dy + values[3] * dx * dy;
 }
+const temperaturePalette=Array.from({length:1101},(_,i)=>Uint8ClampedArray.from(interpolateTemperatureColor(i/10-55)));
 function createTemperatureFieldLayer() {
   const FieldLayer = L.Layer.extend({
     onAdd(currentMap) {
-      this._map = currentMap; this._canvas = L.DomUtil.create('canvas', 'temperature-field-canvas'); this._canvas.setAttribute('aria-hidden', 'true');
-      currentMap.getPane('temperaturePane').appendChild(this._canvas); currentMap.on('moveend zoomend resize', this._reset, this); this._reset();
+      this._lastFrame=null;this._map = currentMap; this._canvas = L.DomUtil.create('canvas', 'temperature-field-canvas'); this._canvas.setAttribute('aria-hidden', 'true');
+      currentMap.getPane('temperaturePane').appendChild(this._canvas); currentMap.on('moveend resize',this.redraw,this);this.redraw();
     },
-    onRemove(currentMap) { currentMap.off('moveend zoomend resize', this._reset, this); this._canvas?.remove(); },
-    redraw() { if (this._map) this._reset(); },
+    onRemove(currentMap) { currentMap.off('moveend resize',this.redraw,this);cancelAnimationFrame(this._scheduled);this._scheduled=0;this._canvas?.remove();this._lastData=null; },
+    redraw() {
+      if(!this._map||this._scheduled)return;
+      this._scheduled=requestAnimationFrame(()=>{this._scheduled=0;if(this._map)this._reset()});
+    },
     _reset() {
       const size = this._map.getSize(), topLeft = this._map.containerPointToLayerPoint([0, 0]);
-      L.DomUtil.setPosition(this._canvas, topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y); this._draw(size);
+      if(!size.x||!size.y||state.view!=='map')return;
+      const pos=this._map.getPixelOrigin();
+      const key=[size.x,size.y,topLeft.x,topLeft.y,pos.x,pos.y,this._map.getZoom(),state.lightMap,currentTheme()].join(':');
+      if(this._lastFrame===key&&this._lastData===state.temperatureGrid)return;
+      this._lastFrame=key;this._lastData=state.temperatureGrid;
+      L.DomUtil.setPosition(this._canvas,topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y); this._draw(size);
     },
     _draw(size) {
       if (!temperatureVisible() || !state.temperatureGrid) return;
-      const scale = state.lightMap ? 7 : 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
+      const scale = state.lightMap ? 9 : 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
       const field = document.createElement('canvas'); field.width = width; field.height = height; const context = field.getContext('2d'), image = context.createImageData(width, height), temperatures = new Float32Array(width * height), zoom = this._map.getZoom(), origin = this._map.getPixelOrigin().add(this._map.containerPointToLayerPoint([0,0]));
-      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-        const point = this._map.unproject([origin.x + x * scale, origin.y + y * scale], zoom), temperature = temperatureAt(point.lat, point.lng), color = interpolateTemperatureColor(temperature); temperatures[y * width + x] = Number.isFinite(temperature) ? temperature : Number.NaN;
-        const offset = (y * width + x) * 4; image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = color[3];
+      // Leaflet's Mercator longitude and latitude axes are independent.
+      const lon=new Float64Array(width);
+      for(let x=0;x<width;x++)lon[x]=this._map.unproject([origin.x+x*scale,origin.y],zoom).lng;
+      for(let y=0;y<height;y++){
+        const lat=this._map.unproject([origin.x,origin.y+y*scale],zoom).lat;
+        for(let x=0;x<width;x++){
+          const temperature=temperatureAt(lat,lon[x]),index=y*width+x;
+          if(!Number.isFinite(temperature)){temperatures[index]=NaN;continue}
+          temperatures[index]=temperature;
+          image.data.set(temperaturePalette[Math.max(0,Math.min(1100,Math.round(temperature*10)+550))],index*4);
+        }
       }
-      context.putImageData(image, 0, 0); const output = this._canvas.getContext('2d'); output.imageSmoothingEnabled = true; output.drawImage(field, 0, 0, size.x, size.y); drawTemperatureContours(output, temperatures, width, height, scale);
+      context.putImageData(image, 0, 0); const output = this._canvas.getContext('2d'); output.imageSmoothingEnabled = true; output.drawImage(field, 0, 0, size.x, size.y); if(!state.lightMap)drawTemperatureContours(output, temperatures, width, height, scale);
     }
   });
   return new FieldLayer();
@@ -707,9 +726,10 @@ function drawTemperatureContours(context, temperatures, width, height, scale) {
     context.beginPath();
     for (let y = 0; y < height - 1; y++) for (let x = 0; x < width - 1; x++) {
       const a = temperatures[y * width + x], b = temperatures[y * width + x + 1], c = temperatures[(y + 1) * width + x + 1], d = temperatures[(y + 1) * width + x];
-      if (![a, b, c, d].every(Number.isFinite)) continue;
+      if (!Number.isFinite(a+b+c+d)) continue;
       const mask = (a >= level ? 1 : 0) | (b >= level ? 2 : 0) | (c >= level ? 4 : 0) | (d >= level ? 8 : 0);
-      for (const pair of segmentCases[mask] || []) { const start = edgePoint(pair[0], x, y, level, a, b, c, d), end = edgePoint(pair[1], x, y, level, a, b, c, d); context.moveTo(start[0], start[1]); context.lineTo(end[0], end[1]); }
+      if(!mask||mask===15)continue;
+      for (const pair of segmentCases[mask]) { const start = edgePoint(pair[0], x, y, level, a, b, c, d), end = edgePoint(pair[1], x, y, level, a, b, c, d); context.moveTo(start[0], start[1]); context.lineTo(end[0], end[1]); }
     }
     context.stroke();
   }
@@ -754,14 +774,22 @@ function paintAuroraGlow(context, x, y, radius, point) {
 function createAuroraFieldLayer() {
   const AuroraLayer = L.Layer.extend({
     onAdd(currentMap) {
-      this._map = currentMap; this._canvas = L.DomUtil.create('canvas', 'aurora-field-canvas'); this._canvas.setAttribute('aria-hidden', 'true'); this._canvas.style.pointerEvents = 'none';
-      currentMap.getPane('auroraPane').appendChild(this._canvas); currentMap.on('moveend zoomend resize', this._reset, this); this._reset();
+      this._lastFrame=null;this._map = currentMap; this._canvas = L.DomUtil.create('canvas', 'aurora-field-canvas'); this._canvas.setAttribute('aria-hidden', 'true'); this._canvas.style.pointerEvents = 'none';
+      currentMap.getPane('auroraPane').appendChild(this._canvas); currentMap.on('moveend resize',this.redraw,this);this.redraw();
     },
-    onRemove(currentMap) { currentMap.off('moveend zoomend resize', this._reset, this); this._canvas?.remove(); },
-    redraw() { if (this._map) this._reset(); },
+    onRemove(currentMap) { currentMap.off('moveend resize',this.redraw,this);cancelAnimationFrame(this._scheduled);this._scheduled=0;this._canvas?.remove();this._lastData=null; },
+    redraw() {
+      if(!this._map||this._scheduled)return;
+      this._scheduled=requestAnimationFrame(()=>{this._scheduled=0;if(this._map)this._reset()});
+    },
     _reset() {
       const size = this._map.getSize(), topLeft = this._map.containerPointToLayerPoint([0, 0]);
-      L.DomUtil.setPosition(this._canvas, topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y);
+      if(!size.x||!size.y||state.view!=='map')return;
+      const pos=this._map.getPixelOrigin();
+      const key=[size.x,size.y,topLeft.x,topLeft.y,pos.x,pos.y,this._map.getZoom(),state.lightMap,currentTheme()].join(':');
+      if(this._lastFrame===key&&this._lastData===state.aurora)return;
+      this._lastFrame=key;this._lastData=state.aurora;
+      L.DomUtil.setPosition(this._canvas,topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y);
       if (state.temperatureOnly || !state.showAurora || !state.aurora.length) return;
       const context = this._canvas.getContext('2d'), zoom = this._map.getZoom(), radius = Math.max(9, Math.min(58, 11 * Math.pow(1.55, zoom - 2)));
       context.clearRect(0, 0, size.x, size.y); context.save(); context.globalCompositeOperation = 'screen';
@@ -882,16 +910,30 @@ function recentBrazilNews(code) {
     return article.brState === code && Number.isFinite(time) && time <= now + 15*60000 && now-time <= NEWS_MAX_AGE;
   }).sort((a,b)=>Number(b.brSignificant)-Number(a.brSignificant)||Date.parse(b.seendate)-Date.parse(a.seendate)).slice(0,5);
 }
+// Normalize the 4,500+ region names once per administrative dataset.
+let indexedRegions;
+function regionIndex(){
+ if(indexedRegions?.source===state.admin1)return indexedRegions;
+ const counts=new Map(),names=new Set(),aliases=new Map();
+ const entries=state.admin1.map(region=>{
+  const name=regionSearchName(region.name),key=newsComparable(name).trim();
+  const country=newsComparable(region.country).trim();
+  names.add(country);counts.set(key,(counts.get(key)||0)+1);
+  if(!aliases.has(country))aliases.set(country,countryNames(region.country).map(newsComparable).filter(a=>a.length>=5));
+  return {region,key,country,phrase:' '+key+' ',length:name.length,brCode:brazilRegionCode(region),aliases:aliases.get(country)};
+ });
+ for(const e of entries){e.unique=counts.get(e.key)===1;e.ambiguous=!e.unique||names.has(e.key)}
+ const specific=entries.filter(e=>e.key.length>=4).sort((a,b)=>b.length-a.length);
+ const countries=countryCentres().sort((a,b)=>Math.max(...countryNames(b.country).map(n=>n.length))-Math.max(...countryNames(a.country).map(n=>n.length)));
+ return indexedRegions={source:state.admin1,entries,specific,countries};
+}
 function rebuildNewsRegions() {
   if (!state.admin1.length) { state.newsRegions = []; return []; }
   const articles = recentNews().map(article => ({ article, text: newsComparable(article.title) }));
-  const nameCounts = new Map(), countryNames = new Set(state.admin1.map(region => newsComparable(region.country).trim()));
-  state.admin1.forEach(region => { const key = newsComparable(regionSearchName(region.name)).trim(); if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1); });
-  state.newsRegions = state.admin1.flatMap(region => {
-    const name = regionSearchName(region.name), key = newsComparable(name).trim(); if (key.length < 3) return [];
-    const ambiguous = nameCounts.get(key) !== 1 || countryNames.has(key);
-    const brCode = brazilRegionCode(region);
-    const matches = brCode ? recentBrazilNews(brCode) : articles.filter(row => newsHasPhrase(row.text, name) && (!ambiguous || newsHasPhrase(row.text, region.country))).slice(0, 5).map(row => row.article);
+  const {entries}=regionIndex();
+  state.newsRegions = entries.flatMap(({region,key,ambiguous,country,brCode}) => {
+    if(key.length<3)return [];
+    const matches=brCode?recentBrazilNews(brCode):articles.filter(row=>row.text.includes(' '+key+' ')&&(!ambiguous||(country.length>=3&&row.text.includes(' '+country+' ')))).slice(0,5).map(row=>row.article);
     if (!matches.length) return [];
     const displayName = brCode === 'DF' ? 'Distrito Federal' : region.name;
     return [{ ...region, name: displayName, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${displayName} · ${region.country}` }];
@@ -925,17 +967,11 @@ function countryCentres() {
 }
 function rebuildConflictRegions() {
   if (!state.admin1.length) { state.conflictRegions = []; return []; }
-  const adminNameCounts = new Map();
-  state.admin1.forEach(region => { const key = newsComparable(regionSearchName(region.name)).trim(); if (key) adminNameCounts.set(key, (adminNameCounts.get(key) || 0) + 1); });
-  const regionsBySpecificity = [...state.admin1].sort((a, b) => regionSearchName(b.name).length - regionSearchName(a.name).length);
-  const countries = countryCentres().sort((a, b) => Math.max(...countryNames(b.country).map(name => name.length)) - Math.max(...countryNames(a.country).map(name => name.length)));
+  const {specific,countries}=regionIndex();
   const groups = new Map();
   for (const article of recentConflictNews()) {
     const text = newsComparable(article.title);
-    let match = regionsBySpecificity.find(region => {
-      const name = regionSearchName(region.name), key = newsComparable(name).trim();
-      return key.length >= 4 && newsHasPhrase(text, name) && (adminNameCounts.get(key) === 1 || countryNames(region.country).some(country => newsHasPhrase(text, country)));
-    });
+    let match=specific.find(entry=>text.includes(entry.phrase)&&(entry.unique||entry.aliases.some(alias=>text.includes(alias))))?.region;
     let key, point;
     if (match) {
       key = `admin1:${match.id}`;
@@ -981,49 +1017,126 @@ function environmentPoints() {
   return [];
 }
 
-function renderMapEventMarkers() {
-  if (!map) return;
-  mapMarkers.forEach(marker => marker.remove()); mapMarkers = [];
-  if (state.temperatureOnly) return;
-  const zoom = map.getZoom(), bounds = map.getBounds().pad(.25);
-  const visible = filteredEvents().filter(event => zoom <= 2 || bounds.contains([event.lat, event.lon]));
-  const cellSize = zoom <= 2 ? 18 : zoom === 3 ? 10 : zoom === 4 ? 5 : 0;
-  const severityRank = { critical: 4, high: 3, medium: 2, low: 1 };
-  if (cellSize) {
-    const groups = new Map();
-    visible.forEach(event => {
-      const kind = symbolKind(event), key = `${kind}:${Math.floor((event.lat + 90) / cellSize)}:${Math.floor((event.lon + 180) / cellSize)}`;
-      const group = groups.get(key) || { kind, events: [], lat: 0, lon: 0, severity: 'low' };
-      group.events.push(event); group.lat += event.lat; group.lon += event.lon;
-      if (severityRank[event.severity] > severityRank[group.severity]) group.severity = event.severity;
-      groups.set(key, group);
-    });
-    mapMarkers = [...groups.values()].map(group => {
-      const count = group.events.length, lat = group.lat / count, lon = group.lon / count, color = severityColors[group.severity];
-      if (count === 1) { const event = group.events[0], selected = event.id === state.selected; return L.marker([event.lat, event.lon], { icon: leafletSymbolIcon(group.kind, selected ? '#c7ff4a' : color, selected, selected ? 32 : 24), keyboard: true, title: displayEventTitle(event) }).bindTooltip(`${esc(displayEventTitle(event))} · ${esc(event.metric)}`).on('click', () => selectEvent(event.id)).addTo(map); }
-      return L.marker([lat, lon], { icon: leafletSymbolIcon(group.kind, color, false, 27, count), keyboard: true, title: `${count} · ${symbolLabel(group.kind)}` }).bindTooltip(`<strong>${count} · ${esc(symbolLabel(group.kind))}</strong><br>${esc(t('map.clusterHint'))}`).on('click', () => map.flyTo([lat, lon], Math.min(6, zoom + 2), { duration: .7 })).addTo(map);
-    });
-    return;
+// Keep Leaflet elements when their appearance is unchanged. A click always
+// reads the latest record, even if the DOM node survived a data refresh.
+const alertPins=new Map(),newsPins=new Map(),conflictPins=new Map();
+const alertWeight={critical:4,high:3,medium:2,low:1};
+function reconcilePins(pool,rows){
+ const keep=new Set();
+ for(const row of rows){
+  const {key,lat,lon,icon,title,tip,action,priority=0}=row;
+  keep.add(key);
+  let pin=pool.get(key);
+  if(!pin){
+   const marker=L.marker([lat,lon],{icon,keyboard:true,title,zIndexOffset:priority}).addTo(map);
+   pin={marker,icon,title,priority,lat,lon};pool.set(key,pin);
+   marker.on('click',()=>pin.action());
+   if(!compactMap.matches)marker.bindTooltip(()=>pin.tip);
+  }else{
+   if(pin.lat!==lat||pin.lon!==lon)pin.marker.setLatLng([lat,lon]);
+   if(pin.priority!==priority)pin.marker.setZIndexOffset(priority);
+   if(pin.icon!==icon||pin.title!==title){
+    pin.marker.options.title=title;
+    if(pin.icon!==icon)pin.marker.setIcon(icon);
+    const element=pin.marker.getElement();if(element)element.title=title;
+   }
   }
-  mapMarkers = visible.map(event => { const selected = event.id === state.selected, color = selected ? '#c7ff4a' : severityColors[event.severity]; return L.marker([event.lat, event.lon], { icon: leafletSymbolIcon(symbolKind(event), color, selected, selected ? 34 : 28), keyboard: true, title: displayEventTitle(event) }).bindTooltip(`${esc(displayEventTitle(event))} · ${esc(event.metric)}`).on('click', () => selectEvent(event.id)).addTo(map); });
+  Object.assign(pin,{lat,lon,icon,title,tip,action,priority});
+ }
+ for(const [key,pin] of pool)if(!keep.has(key)){pin.marker.remove();pool.delete(key)}
 }
-
-function renderMapRegions() {
-  if (!map) return;
-  if (regionLayer) { regionLayer.remove(); regionLayer = null; }
-  if (state.temperatureOnly || !state.showRegions || !state.newsRegions.length) return;
-  const bounds = map.getBounds().pad(.12);
-  const visible = state.newsRegions.filter(region => bounds.contains([region.lat, region.lon])).slice(0, 40);
-  regionLayer = L.layerGroup(visible.map(region => { const selected = region === state.selectedRegion; return L.marker([region.lat, region.lon], { icon: leafletSymbolIcon('news', selected ? '#c7ff4a' : region.municipal ? '#ffb454' : '#60e6da', selected, selected ? 31 : region.municipal ? 31 : 25), keyboard: true, title: `${regionName(region)} · ${regionCountry(region)}` }).bindTooltip(`<strong>${esc(regionName(region))}</strong> · ${esc(regionCountry(region))}<br>${esc(region.headline?.title || '')}`).on('click', () => {selectRegion(region); if(region.headline?.url)openNewsPreview(region.headline);}); })).addTo(map);
+function showAlertGroup(group){
+ const items=[...group.events].sort((a,b)=>alertWeight[b.severity]-alertWeight[a.severity]||Date.parse(b.timestamp)-Date.parse(a.timestamp));
+ const dialog=document.createElement('dialog');dialog.className='event-dialog reading-dialog discovery-dialog alert-group';
+ const header=discoveryText('div','','reading-header'),body=discoveryText('div','','reading-body');
+ const label=items.length+' · '+t('discover.events');
+ dialog.setAttribute('aria-label',label);
+ const close=discoveryText('button',t('mode.close'),'reading-close');close.onclick=()=>dialog.close();
+ header.append(discoveryText('h2',label),close);
+ const tools=discoveryText('div','','daily-tools');
+ const zoom=discoveryText('button',mapLabel('Aproximar no mapa','Zoom in','Acercar en el mapa'));
+ zoom.onclick=()=>{dialog.close();map.setView([group.anchor.lat,group.lon],Math.min(map.getMaxZoom(),map.getZoom()+2),{animate:false})};
+ if(map.getZoom()<map.getMaxZoom()){tools.append(zoom);body.append(tools)}
+ let start=0;
+ const more=discoveryText('button',mapLabel('Mostrar mais','Show more','Mostrar más'),'event-related-item discovery-item');
+ function append(){
+  more.remove();
+  for(const item of items.slice(start,start+15)){
+   const b=discoveryEvent(item);
+   b.prepend(discoveryText('small',t(`risk.${item.severity}`)));
+   b.onclick=()=>{dialog.close();selectEvent(item.id)};
+   body.append(b);
+  }
+  start+=15;if(start<items.length)body.append(more);
+ }
+ more.onclick=append;append();
+ dialog.append(header,body);document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
 }
-
-function renderMapConflicts() {
-  if (!map) return;
-  if (conflictLayer) { conflictLayer.remove(); conflictLayer = null; }
-  if (state.temperatureOnly || !state.showConflicts || !state.conflictRegions.length) return;
-  const bounds = map.getBounds().pad(.12);
-  const visible = state.conflictRegions.filter(point => bounds.contains([point.lat, point.lon])).slice(0, 30);
-  conflictLayer = L.layerGroup(visible.map(point => { const selected = point === state.selectedConflict; return L.marker([point.lat, point.lon], { icon: leafletSymbolIcon('conflict', selected ? '#c7ff4a' : '#ff9e44', selected, selected ? 33 : 28), keyboard: true, title: point.location }).bindTooltip(`<strong>${esc(t('conflict.eyebrow'))}</strong><br>${esc(point.location)}<br>${esc(point.headline?.title || '')}`).on('click', () => selectConflictRegion(point)); })).addTo(map);
+function visibleAlertGroups(events){
+ const z=map.getZoom(),center=map.getCenter().lng,size=map.getSize();
+ const cell=state.lightMap?58:compactMap.matches?46:32;
+ const bounds=map.getPixelBounds(),groups=new Map(),padding=cell;
+ for(const event of events){
+  const lon=event.lon+360*Math.round((center-event.lon)/360);
+  const p=map.project([event.lat,lon],z);
+  const x=p.x-bounds.min.x,y=p.y-bounds.min.y;
+  if(x < -padding||y < -padding||x>size.x+padding||y>size.y+padding)continue;
+  const key=Math.floor(p.x/cell)+':'+Math.floor(p.y/cell);
+  const kind=symbolKind(event);
+  let group=groups.get(key);
+  if(!group){group={key,anchor:event,lon,kind,events:[],inside:false};groups.set(key,group)}
+  group.events.push(event);
+  if(kind!==group.kind)group.kind='all';
+  const inside=x>=0&&x<=size.x&&y>=0&&y<=size.y;
+  if((inside&&!group.inside)||(inside===group.inside&&alertWeight[event.severity]>alertWeight[group.anchor.severity])){
+   group.anchor=event;group.lon=lon;
+  }
+  group.inside ||= inside;
+  if(!group.severity||alertWeight[event.severity]>alertWeight[group.severity])group.severity=event.severity;
+ }
+ return [...groups.values()];
+}
+function renderMapEventMarkers(){
+ if(!map||state.view!=='map')return;
+ const groups=state.temperatureOnly?[]:visibleAlertGroups(filteredEvents());
+ const rows=groups.map(group=>{
+  const {anchor,events,lon,kind,severity}=group,count=events.length,many=count>1;
+  const selected=state.selected!=null&&events.some(e=>e.id===state.selected);
+  const priority=alertWeight[severity]*1000+(selected?5000:0);
+  const title=many?count+' · '+(kind==='all'?t('discover.events'):symbolLabel(kind))+' · '+t(`risk.${severity}`):displayEventTitle(anchor);
+  const color=selected&&!many?'#c7ff4a':severityColors[severity];
+  return {key:many?'g:'+group.key:'e:'+anchor.id,lat:anchor.lat,lon,title,priority,
+   icon:leafletSymbolIcon(kind,color,selected&&!many,selected?34:many?30:28,count),
+   tip:esc(title)+(many?'':' · '+esc(anchor.metric)),
+   action:()=>many?showAlertGroup(group):selectEvent(anchor.id)};
+ });
+ reconcilePins(alertPins,rows);
+ mapMarkers=Array.from(alertPins.values(),pin=>pin.marker);
+}
+function renderMapRegions(){
+ if(!map||state.view!=='map')return;
+ const bounds=map.getBounds().pad(.12);
+ const visible=state.temperatureOnly||!state.showRegions?[]:state.newsRegions.filter(r=>bounds.contains([r.lat,r.lon])).slice(0,40);
+ reconcilePins(newsPins,visible.map(region=>{
+  const selected=region===state.selectedRegion;
+  return {key:region.id??region.lat+':'+region.lon,lat:region.lat,lon:region.lon,
+   icon:leafletSymbolIcon('news',selected?'#c7ff4a':region.municipal?'#ffb454':'#60e6da',selected,selected||region.municipal?31:25),
+   title:regionName(region)+' · '+regionCountry(region),
+   tip:esc(regionName(region))+' · '+esc(regionCountry(region))+'<br>'+esc(region.headline?.title||''),
+   action:()=>{selectRegion(region);if(region.headline?.url)openNewsPreview(region.headline)}};
+ }));
+}
+function renderMapConflicts(){
+ if(!map||state.view!=='map')return;
+ const bounds=map.getBounds().pad(.12);
+ const visible=state.temperatureOnly||!state.showConflicts?[]:state.conflictRegions.filter(p=>bounds.contains([p.lat,p.lon])).slice(0,30);
+ reconcilePins(conflictPins,visible.map(point=>{
+  const selected=point===state.selectedConflict;
+  return {key:point.id??point.lat+':'+point.lon,lat:point.lat,lon:point.lon,title:point.location,
+   icon:leafletSymbolIcon('conflict',selected?'#c7ff4a':'#ff9e44',selected,selected?33:28),
+   tip:esc(t('conflict.eyebrow'))+'<br>'+esc(point.location)+'<br>'+esc(point.headline?.title||''),
+   action:()=>selectConflictRegion(point)};
+ }));
 }
 
 function scheduleMapOverlays() {
@@ -1048,8 +1161,8 @@ function clusterGlobeEvents(points) {
 }
 
 function renderGlobeData() {
-  const events = state.temperatureOnly ? [] : filteredEvents();
   if (globe && state.view==='globe') {
+  const events=state.temperatureOnly?[]:filteredEvents();
   const eventPoints = events.map(event => { const selected = state.selected === event.id; return { ...event, title: displayEventTitle(event), eventId: event.id, kind: 'event', selected, color: selected ? '#c7ff4a' : severityColors[event.severity] }; });
   const iconPoints = clusterGlobeEvents(eventPoints);
   if (!state.temperatureOnly && state.showIss && state.iss) iconPoints.push({ ...state.iss, id: 'iss', kind: 'iss', color: '#60e6da', title: t('iss.title'), location: t('iss.altitude', { altitude: Math.round(state.iss.altitude) }), metric: 'ISS' });
@@ -1064,7 +1177,7 @@ function renderGlobeData() {
     const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(state.lightMap?[]:events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
-  if (map) {
+  if (map && state.view==="map") {
     environmentMarkers.forEach(marker => marker.remove());
     renderMapEventMarkers();
     environmentMarkers = [];
@@ -1075,7 +1188,7 @@ function renderGlobeData() {
   }
 }
 
-function focusCoordinate(lat, lon, altitude = 1.8) { if (state.view === 'globe' && globe) globe.pointOfView({ lat, lng: lon, altitude }, 900); if (state.view === 'map' && map) map.flyTo([lat, lon], 5, { duration: .8 }); renderCoordinate(lat, lon); }
+function focusCoordinate(lat, lon, altitude = 1.8) { if (state.view === 'globe' && globe) globe.pointOfView({ lat, lng: lon, altitude }, 900); if (state.view === 'map' && map) state.lightMap?map.setView([lat,lon],5,{animate:false}):map.flyTo([lat, lon], 5, { duration: .8 }); renderCoordinate(lat, lon); }
 function renderCoordinate(lat, lon) { $('#coordinate-readout').textContent = `LAT ${lat.toFixed(4)}° · LON ${lon.toFixed(4)}°`; }
 
 let airSelectedCoordinate = null;
@@ -1186,7 +1299,7 @@ async function switchView(nextView, silent = false) {
   $('#globe').hidden = state.view === 'map'; $('#map').hidden = state.view === 'globe';
   $('#view-button').textContent = state.view === 'globe' ? t('stage.map2d') : t('stage.globe3d');
   renderGlobeData();
-  if (state.view === 'map') setTimeout(() => { map.invalidateSize(); updateTemperaturePresentation(); }, 50);
+  if (state.view === 'map') setTimeout(() => { map.invalidateSize(); updateTemperaturePresentation();scheduleMapOverlays(); }, 50);
   else { resizeGlobe(); updateTemperaturePresentation(); }
   return true;
 }
@@ -1226,5 +1339,5 @@ function bind() {
 }
 function clock() { const now = new Date(); $('#utc-clock').textContent = now.toLocaleString(window.i18n.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }).toUpperCase() + ' UTC'; if (state.updatedAt) $('#sync-age').textContent = t('system.sync', { time: timeAgo(state.updatedAt) }); }
 async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || temperatureVisible()) renderGlobeData(); }
-async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); await loadSnapshot(); if (state.showConflicts) { await loadAdmin1({ silent: true }); rebuildConflictRegions(); } initVisuals(); toggleSatellite(state.showSatellite); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight) renderGlobeData(); }, 60000); }
+async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); initVisuals(); toggleSatellite(state.showSatellite); await loadSnapshot(); if (state.showConflicts) void loadAdmin1({silent:true}).then(()=>state.view==='map'?scheduleMapOverlays():renderGlobeData()); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight && state.view==="globe" && !document.hidden) renderGlobeData(); }, 60000); }
 start();

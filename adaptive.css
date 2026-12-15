@@ -25,3 +25,9 @@ html.map-expanded,html.map-expanded body{overflow:hidden;overscroll-behavior:non
  body[data-experience] #map-frame:not(.expanded) .visual-shell{height:calc(100svh - 82px);min-height:165px}
  #map-frame .coordinate-readout{display:none}
 }
+#map-frame.light-map .map-symbol,#map-frame.light-map .globe-map-symbol,#map-frame.light-map .leaflet-tile{filter:none;transition:none}
+#map-frame.light-map .leaflet-marker-icon{animation:none}
+#map-frame.light-map .leaflet-pane.leaflet-marker-pane{isolation:isolate}
+#map-frame.light-map .map-symbol.selected{outline:2px solid var(--acid);border-radius:50%}
+.alert-group .discovery-item{display:grid;gap:4px;width:100%;text-align:left;margin:6px 0;padding:10px}
+.alert-group .discovery-item small:first-child{color:var(--cyan)}
