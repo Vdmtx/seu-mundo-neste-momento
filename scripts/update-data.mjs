@@ -1,6 +1,7 @@
 import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
+import { municipalHighlights } from './municipal-news.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
   const url = new URL('https://news.google.com/rss/search');
@@ -75,8 +76,10 @@ function parseNews(xml, language, strictDate = false) {
     const url = xmlTag(item, 'link');
     const published = xmlTag(item, 'pubDate');
     const source = xmlTag(item, 'source');
+    const rawPublisher = item.match(/<source\b[^>]*\burl=["']([^"']+)["']/i)?.[1] || '';
+    const publisherUrl = /^https:\/\//i.test(rawPublisher) ? xmlText(rawPublisher) : null;
     if (!title || !/^https?:\/\//i.test(url) || (strictDate && (!published || !Number.isFinite(Date.parse(published))))) return [];
-    return [{ title, url, domain: source || 'Google News', seendate: strictDate ? new Date(published).toISOString() : utcTimestamp(published), language }];
+    return [{ title, url, domain: source || 'Google News', publisherUrl, seendate: strictDate ? new Date(published).toISOString() : utcTimestamp(published), language }];
   });
 }
 
@@ -340,7 +343,10 @@ const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
 });
 
 const brazilNews = await brazilNewsTask;
+const municipalities = JSON.parse(await readFile('data/br-municipios.json','utf8'));
+const cityHighlights = municipalHighlights(brazilNews.articles, municipalities);
 const snapshot = {
+  brazilCityHighlights: cityHighlights,
   brazilNews: brazilNews.articles,
   brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),

@@ -64,3 +64,12 @@ node scripts/validate-site.mjs
 ## Cobertura brasileira — fase 1
 
 Coleta dedicada a 26 estados e Distrito Federal, com até cinco manchetes por UF das últimas 24 horas. Filtro temático conservador, confirmação textual da UF, prioridade a manchetes com indicadores de impacto e remoção de duplicatas exatas. O marcador representa a unidade federativa, não a cidade ou as coordenadas do evento. Alertas oficiais continuam separados. Falhas individuais de RSS são registradas em `brazilNewsSources`; ausência de notícia não significa ausência de evento. Manchetes permanecem em português original, com contexto editorial traduzido na interface PT/EN/ES. Ainda não há tradução automática integral, resumo de artigo, verificação de vídeo/câmera ou destaques municipais jornalísticos; não se afirma cobertura completa. Nenhuma API paga nova. Testes: `node --test scripts/brazil-news.test.mjs`.
+
+
+## Fase 2 — observatório ISS e contexto audiovisual
+
+Painel ISS por clique no globo/mapa ou botão próprio: transmissão oficial NASA em player externo acionado pelo usuário, links para últimas fotografias publicadas, mapa de fotos por coordenadas e tours gravados ESA. Trajetória opcional e desligada inicialmente. Fotografias não são garantidas para a passagem atual. A API NASA de fotografia requer chave; não foi usada.
+
+Fichas de ocorrências e notícias: origem, data, resumo mínimo atribuído à manchete, link do veículo quando fornecido pelo RSS, indicação de matérias cujo título menciona vídeo, links diretos quando o RSS fornece URL de vídeo, busca externa contextualizada e diretórios de câmeras para eventos naturais de fontes oficiais. USGS Kilauea e Visit Reykjanes têm links específicos. Não se declara que busca externa é câmera ou reportagem confirmada. Não há câmeras de conflitos. Tradução sob demanda usa Translator/LanguageDetector do navegador quando disponível; não há API paga ou tradução garantida em todos os dispositivos. Resumo de texto integral ainda exige fonte licenciada e acesso ao artigo.
+
+Destaques municipais brasileiros: base de municípios com licença MIT, coordenadas de referência, duas fontes com títulos semelhantes, categoria não sensível e sinal de impacto elevado, máximo 12; não constituem alertas oficiais nem posição exata da ocorrência. A base está fixada no commit de terceiros documentado em data/br-municipios-LICENSE.txt. O filtro conservador pode omitir notícias. Nenhuma credencial ou custo novo.

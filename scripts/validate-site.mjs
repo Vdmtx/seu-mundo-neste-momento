@@ -62,7 +62,7 @@ async function validateHtml() {
     'map', 'globe', 'view-button', 'category-list', 'event-feed', 'source-list', 'language-select',
     'temperature-toggle', 'temperature-only-button', 'aurora-toggle', 'air-toggle', 'regions-toggle', 'conflicts-toggle',
     'daylight-toggle', 'satellite-toggle', 'iss-toggle', 'my-world-dialog', 'event-dialog',
-    'analytics-consent'
+    'analytics-consent', 'iss-dialog', 'iss-panel-button', 'iss-trail-toggle', 'event-media-links', 'news-media-links', 'conflict-media-links'
   ];
   for (const id of requiredIds) assert(indexIds.has(id), `index.html: elemento essencial ausente #${id}`);
   assert(/<meta\s+name=["']description["']/i.test(index), 'index.html: descrição SEO ausente');
@@ -206,6 +206,14 @@ async function validateSnapshot() {
     }
     for (const code of Object.keys(BRAZIL_STATES)) assert(['fulfilled','rejected'].includes(snapshot.brazilNewsSources?.[code]), 'snapshot: estado da fonte ausente: ' + code);
   }
+  if (requireGeneratedSnapshot || snapshot.brazilCityHighlights !== undefined) {
+    assert(Array.isArray(snapshot.brazilCityHighlights) && snapshot.brazilCityHighlights.length <= 12, 'snapshot: destaques municipais inválidos');
+    for (const city of snapshot.brazilCityHighlights || []) {
+      assert(city.reference === 'municipality' && validCoordinate(city) && Object.hasOwn(BRAZIL_STATES,city.uf), 'snapshot: referência municipal inválida');
+      assert(Array.isArray(city.articles) && city.articles.length >= 2 && new Set(city.articles.map(a=>a.domain)).size >= 2, 'snapshot: destaque sem duas fontes');
+      assert(['natural','fire','accident'].includes(city.category), 'snapshot: categoria municipal inválida');
+    }
+  }
   pass(`${snapshot.events?.length || 0} ocorrências e camadas ambientais verificadas`);
 }
 
@@ -219,7 +227,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs']);
+validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

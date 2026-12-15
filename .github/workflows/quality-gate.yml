@@ -20,6 +20,6 @@ jobs:
       - name: Validar código, interface, traduções e dados
         run: node scripts/validate-site.mjs
       - name: Testar seleção térmica e verificação pós-publicação
-        run: node --test scripts/reliability.test.mjs scripts/brazil-news.test.mjs
+        run: node --test scripts/reliability.test.mjs scripts/brazil-news.test.mjs scripts/municipal-news.test.mjs
       - name: Validar automação térmica
         run: python -m py_compile scripts/update-temperature.py
