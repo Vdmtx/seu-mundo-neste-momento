@@ -26,7 +26,7 @@ export async function verifyPublished(base, {
   }
   const files = [[snapshotPath, snapshotBytes], [gridPath, gridBytes]];
   if (!fallback && temperatureGrid.texture === texturePath) files.push([texturePath, await read(texturePath)]);
-  if (verifyApp) for (const path of ['index.html','app.js','i18n.js','media-context.js','media-context.css','enhancements.css','integrity.js','styles.css','bootstrap.js','experience.js','experience.css']) files.push([path,await read(path)]);
+  if (verifyApp) for (const path of ['index.html','app.js','i18n.js','media-context.js','media-context.css','enhancements.css','integrity.js','styles.css','bootstrap.js','experience.js','experience.css','discovery.js']) files.push([path,await read(path)]);
   const expected = files.map(([path, bytes]) => [path, hash(bytes)]);
   let latest = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {

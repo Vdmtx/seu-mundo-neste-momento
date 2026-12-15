@@ -117,3 +117,8 @@ Modo cidadão com filtros recolhidos, mapa ampliado, menos controles técnicos e
 ## Revisão 38.1 — leitura sem sobreposição
 
 As fichas de ocorrências, notícias, conflitos e ISS utilizam cabeçalho reservado ao fechamento, corpo com rolagem independente e controles no fluxo normal. Áudio e fonte original ficam em faixa de ações separada do texto. Botões de mídia não usam posicionamento absoluto. Os testes de navegador verificam ausência de sobreposição, estabilidade do botão de fechamento durante a rolagem e alvo clicável em desktop e celular.
+
+
+## Versão 39 — descoberta e boletim de destaques
+
+O mundo hoje apresenta uma seleção limitada dos registros das últimas 24h, diversificando categorias e estados brasileiros. O boletim sintetizado utiliza somente os dados já disponíveis, com transcrição e duração variável; não é uma transmissão de rádio nem promete cinco minutos. Meu entorno usa autorização explícita do navegador ou uma cidade de referência, calcula distâncias localmente e não armazena a posição. Notícias regionais são separadas de ocorrências por distância. Busca local combina municípios brasileiros, regiões administrativas, países, ocorrências e manchetes, com tolerância a acentos e vocabulário básico multilíngue. Não depende de IA ou de geocodificação externa. Centros administrativos são referências aproximadas. Novos testes cobrem seleção temporal, duplicidade, distâncias, busca e fluxos em Chromium.

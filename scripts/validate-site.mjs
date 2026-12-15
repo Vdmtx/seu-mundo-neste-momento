@@ -23,7 +23,7 @@ async function json(file) {
 
 async function validateRequiredFiles() {
   const required = [
-    'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css',
+    'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js',
     'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'data/snapshot.json', 'data/admin1.json', 'assets/earth-night.jpg',
     'assets/earth-topology.png', 'scripts/update-data.mjs', 'scripts/update-temperature.py'
@@ -62,7 +62,7 @@ async function validateHtml() {
     'map', 'globe', 'view-button', 'category-list', 'event-feed', 'source-list', 'language-select',
     'temperature-toggle', 'temperature-only-button', 'aurora-toggle', 'air-toggle', 'regions-toggle', 'conflicts-toggle',
     'daylight-toggle', 'satellite-toggle', 'iss-toggle', 'my-world-dialog', 'event-dialog',
-    'citizen-mode', 'advanced-mode', 'event-plain', 'event-technical', 'event-listen', 'news-listen', 'conflict-listen', 'analytics-consent', 'iss-dialog', 'iss-panel-button', 'iss-trail-toggle', 'event-media-links', 'news-media-links', 'conflict-media-links'
+    'discover-dialog', 'discover-today', 'discover-near', 'discover-search', 'citizen-mode', 'advanced-mode', 'event-plain', 'event-technical', 'event-listen', 'news-listen', 'conflict-listen', 'analytics-consent', 'iss-dialog', 'iss-panel-button', 'iss-trail-toggle', 'event-media-links', 'news-media-links', 'conflict-media-links'
   ];
   for (const id of requiredIds) assert(indexIds.has(id), `index.html: elemento essencial ausente #${id}`);
   assert(/<meta\s+name=["']description["']/i.test(index), 'index.html: descrição SEO ausente');
@@ -102,7 +102,7 @@ async function validateTranslations(index) {
     ...index.matchAll(/\bdata-i18n\s*=\s*["']([^"']+)["']/gi),
     ...index.matchAll(/\bdata-i18n-placeholder\s*=\s*["']([^"']+)["']/gi)
   ].map(match => match[1]));
-  const app = (await text('app.js'))+'\n'+(await text('experience.js'));
+  const app = (await text('app.js'))+'\n'+(await text('experience.js'))+'\n'+(await text('discovery.js'));
   const staticAppKeys = new Set([...app.matchAll(/\bt\(\s*["']([^"']+)["']/g)].map(match => match[1]));
   for (const key of new Set([...markupKeys, ...staticAppKeys])) {
     for (const language of supportedLanguages) if (!(key in translations[language])) fail(`Tradução “${key}” ausente em ${language}`);
@@ -242,7 +242,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['integrity.js', 'experience.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
+validateJavaScriptSyntax(['integrity.js', 'experience.js', 'discovery.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();
