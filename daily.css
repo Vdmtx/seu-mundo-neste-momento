@@ -23,3 +23,24 @@
 #daily-tv p{color:#60e6da;font:500 clamp(15px,1.7vw,40px)/1.45 system-ui}
 #daily-tv .daily-tools{margin-top:5vh}
 @media(max-width:480px){.daily-tools button{flex:auto}.daily-tools label{flex-basis:100%}#daily-count{display:block;margin:2px 0 0}}
+
+/* Show a single recent record instead of instructions in citizen mode. */
+#world-lead{display:none}
+body[data-experience="citizen"] .experience-bar:has(#world-lead) #experience-description{display:none}
+body[data-experience="citizen"] #world-lead{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px;
+ width:100%;min-width:0;max-width:760px;min-height:52px;padding:9px 13px;
+ background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--cyan);
+ border-radius:7px;color:var(--text);text-align:left;letter-spacing:normal;text-transform:none;
+ font:500 14px/1.32 system-ui;white-space:normal;overflow-wrap:anywhere
+}
+#world-lead strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#world-lead small{grid-column:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#world-lead span{grid-column:2;grid-row:1/3;color:var(--acid);font-weight:700}
+#world-lead:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#world-lead:disabled{opacity:1;cursor:default}
+#world-lead span:empty{display:none}
+@media(max-width:600px){
+ body[data-experience="citizen"] #world-lead{grid-template-columns:minmax(0,1fr);gap:5px;padding:8px 10px}
+ #world-lead span{grid-column:1;grid-row:3;font-size:13px}
+}

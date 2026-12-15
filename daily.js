@@ -37,8 +37,36 @@ function labels(){
  d('today').append(count);
  updateCount();
 }
+const lead=button('',()=>{
+ const row=rowsFor('day').rows.find(r=>r.item===leadItem);
+ if(!row){updateCount();return}
+ if(row.event)discoveryOpenEvent(row.item);
+ else discoveryOpenArticle(row.item);
+});
+lead.id='world-lead';
+const leadTitle=el('strong',''),leadMeta=el('small',''),leadAction=el('span','');
+lead.append(leadTitle,leadMeta,leadAction);
+$('#experience-description').after(lead);
+let leadItem=null;
+function showLead(row){
+ leadItem=row?.item||null;
+ lead.disabled=!row;
+ if(!row){
+  leadTitle.textContent=state.updatedAt?tr('Sem registros disponíveis nas últimas 24 h','No records available in the last 24h','Sin registros disponibles en las últimas 24 h'):t('sources.loading');
+  leadMeta.textContent=tr('Explore o mapa ou busque um lugar.','Explore the map or search for a place.','Explora el mapa o busca un lugar.');
+  leadAction.textContent='';
+  return;
+ }
+ const item=row.item;
+ leadTitle.textContent=title(row);
+ leadMeta.textContent=[fullTime(Date.parse(row.event?item.timestamp:item.seendate||item.published)),item.domain||item.source,row.event?item.location:item.brState].filter(Boolean).join(' · ');
+ leadAction.textContent=tr('Ver detalhes','View details','Ver detalles')+' →';
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateCount()});
+setInterval(()=>{if(!document.hidden&&leadItem)updateCount()},60000);
 function updateCount(){
- const n=rowsFor('day').rows.length;
+ const {rows}=rowsFor('day'),n=rows.length;
+ showLead(rows[0]);
  count.textContent=n?'· '+n:'';
  if(!state.updatedAt&&!n)return;
  if(d('dialog').open&&discoveryTab==='today'&&list.dataset.waiting==='yes'&&n)render(mode);
