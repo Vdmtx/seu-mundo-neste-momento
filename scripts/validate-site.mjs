@@ -227,7 +227,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs']);
+validateJavaScriptSyntax(['app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

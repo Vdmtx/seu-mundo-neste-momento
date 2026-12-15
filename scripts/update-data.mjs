@@ -2,6 +2,7 @@ import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './tem
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
 import { municipalHighlights } from './municipal-news.mjs';
+import { loadIssPhotos } from './iss-photos.mjs';
 
 const googleNewsFeed = (query, hl, gl, ceid) => {
   const url = new URL('https://news.google.com/rss/search');
@@ -259,6 +260,7 @@ async function loadTemperatureGrid() {
   return grid;
 }
 
+const issPhotoTask = loadIssPhotos().then(photos=>({photos,status:'fulfilled'})).catch(error=>{console.warn('NASA photo gallery:',error.message);return {photos:[],status:'rejected'};});
 const brazilNewsTask = loadBrazilNews(async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/rss+xml,text/xml', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' } });
   if (!response.ok) throw new Error('RSS HTTP ' + response.status);
@@ -345,7 +347,10 @@ const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
 const brazilNews = await brazilNewsTask;
 const municipalities = JSON.parse(await readFile('data/br-municipios.json','utf8'));
 const cityHighlights = municipalHighlights(brazilNews.articles, municipalities);
+const issPhotoData = await issPhotoTask;
 const snapshot = {
+  issPhotos: issPhotoData.photos,
+  issPhotoStatus: issPhotoData.status,
   brazilCityHighlights: cityHighlights,
   brazilNews: brazilNews.articles,
   brazilNewsSources: brazilNews.status,

@@ -878,7 +878,7 @@ function renderGlobeData() {
     globe.pointsData(environmental);
     globe.polygonsData(auroraGlobeSurface());
     globe.htmlElementsData(state.view === 'globe' ? iconPoints : []);
-    const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && $('#iss-trail-toggle').checked && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
+    const paths = []; if (!state.temperatureOnly && state.showDaylight) paths.push(terminatorPath()); if (!state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1) paths.push({ points: state.issTrail, color: '#60e6da', stroke: .55 }); globe.pathsData(paths);
     globe.ringsData(events.filter(event => event.category === 'earthquakes' && Number(String(event.metric).replace(/[^0-9.]/g, '')) >= 4.5).slice(0, 30).map(event => ({ lat: event.lat, lon: event.lon, color: severityColors[event.severity], radius: Math.max(1.2, Number(String(event.metric).replace(/[^0-9.]/g, '')) * .55) })));
   }
   if (map) {
@@ -887,7 +887,7 @@ function renderGlobeData() {
     environmentMarkers = environmental.filter(point => point.kind !== 'temperature').map(point => L.circleMarker([point.lat, point.lon], { radius: point.kind === 'aurora' ? 2.5 : 3.5, stroke: false, fillColor: point.color, fillOpacity: .7 }).bindTooltip(`${esc(point.title)} · ${esc(point.metric)} · ${esc(point.location)}`).addTo(map));
     if (issMapMarker) { issMapMarker.remove(); issMapMarker = null; }
     if (!state.temperatureOnly && state.showIss && state.iss) issMapMarker = L.marker([state.iss.lat, state.iss.lon], { icon: leafletSymbolIcon('iss', '#60e6da', false, 34), keyboard: true, title: t('iss.title') }).bindTooltip(`${esc(t('iss.title'))} · ${Math.round(state.iss.altitude)} KM`).on('click', openIssPanel).addTo(map);
-    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && $('#iss-trail-toggle').checked && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
+    if (issTrailLayer) issTrailLayer.remove(); issTrailLayer = !state.temperatureOnly && state.showIss && state.showIssTrail === true && state.issTrail.length > 1 ? L.polyline(state.issTrail.map(point => [point.lat, point.lon]), { color: '#60e6da', weight: 1, opacity: .65, dashArray: '3 6' }).addTo(map) : null;
     updateTemperaturePresentation(); updateAuroraPresentation(); renderMapRegions(); renderMapConflicts();
   }
 }
@@ -991,7 +991,7 @@ function bind() {
   $('#theme-button').onclick = () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   $('#priority-toggle').onchange = event => { state.priority = event.target.checked; state.selected = null; renderAll(); };
   $('#iss-toggle').onchange = event => { state.showIss = event.target.checked; renderGlobeData(); };
-  $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = renderGlobeData;
+  $('#iss-panel-button').onclick = openIssPanel; $('#iss-close').onclick = () => $('#iss-dialog').close(); $('#iss-trail-toggle').onchange = event => { state.showIssTrail = event.target.checked; renderGlobeData(); };
   $('#iss-video-button').onclick = startIssVideo; $('#iss-dialog').addEventListener('close', stopIssVideo);
   $('#temperature-only-button').onclick = () => setTemperatureOnly(!state.temperatureOnly);
   $('#temperature-toggle').onchange = event => setEnvironment('temperature', event.target.checked);

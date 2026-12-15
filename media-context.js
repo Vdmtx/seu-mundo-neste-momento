@@ -88,6 +88,7 @@ function openIssPanel(){
   const dialog=$('#iss-dialog'),p=state.iss;
   $('#iss-panel-position').textContent=p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)?p.lat.toFixed(2)+'°, '+p.lon.toFixed(2)+'° · '+Math.round(p.altitude)+' km · '+fmtTime(p.timestamp,true):t('iss.unavailable');
   $('#iss-photo-coordinates').textContent=p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)?t('media.issPhotoCoords',{coords:p.lat.toFixed(2)+', '+p.lon.toFixed(2)}):t('media.issPhotoMapNote');
+  renderIssPhotoGrid();
   if(!dialog.open)dialog.showModal();
 }
 function startIssVideo(){
@@ -95,3 +96,15 @@ function startIssVideo(){
   $('#iss-video-frame').replaceChildren(frame);$('#iss-video-button').hidden=true;
 }
 function stopIssVideo(){$('#iss-video-frame').replaceChildren();$('#iss-video-button').hidden=false;}
+
+function renderIssPhotoGrid(){
+  const grid=$('#iss-photo-grid');grid.replaceChildren();
+  const photos=(state.snapshot?.issPhotos||[]).filter(p=>/^https:\/\/eol\.jsc\.nasa\.gov\/DatabaseImages\/thumb\/ISS\d{3}\/ISS\d{3}-E-\d+\.jpg$/i.test(p.thumbnail||'')&&/^https:\/\/eol\.jsc\.nasa\.gov\/SearchPhotos\/photo\.pl\?/.test(p.url||'')&&/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')).slice(0,6);
+  if(!photos.length){mediaText(grid,t('media.issNoPhotos'));return;}
+  for(const photo of photos){
+    const a=document.createElement('a');a.href=photo.url;a.target='_blank';a.rel='noopener noreferrer';
+    const img=document.createElement('img');img.loading='lazy';img.src=photo.thumbnail;img.alt=photo.id;img.onerror=()=>{img.hidden=true;};
+    const label=document.createElement('small');label.textContent='NASA · '+photo.id+' · '+photo.date;
+    a.append(img,label);grid.append(a);
+  }
+}
