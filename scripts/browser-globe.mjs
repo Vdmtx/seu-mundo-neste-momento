@@ -35,6 +35,37 @@ try{
   await page.waitForFunction(()=>state.view==='globe'&&!!globe&&!!globe.renderer()?.getContext(),{},{timeout:20000});
   const event={id:'browser-event',category:'floods',severity:'high',title:'Flood browser fixture',location:'Palmas, Tocantins',summary:'Browser test fixture',metric:'HIGH',timestamp:new Date().toISOString(),source:'GDACS',lat:-10.24,lon:-48.3558,url:'https://www.gdacs.org/'};
   const article={title:'Enchente em Palmas (browser fixture)',url:'https://example.org/news',domain:'Browser fixture',language:'pt-BR',seendate:new Date().toISOString()};
+  // Exercise the public discovery actions with fixtures, never publish test data.
+  await page.evaluate(({event,article})=>{state.events=[event];state.news=[article];state.snapshot={...(state.snapshot||{}),brazilNews:[{...article,brState:'TO'}]};discoveryMunicipalities=null;},{event,article});
+  await page.locator('#discover-today').click();
+  assert.match(await page.locator('#discover-today-list').textContent(),/Palmas/);
+  assert.ok((await page.locator('#discover-audio-text').textContent()).length>80);
+  await page.locator('#discover-close').click();
+  await page.locator('#discover-search').click();
+  await page.locator('#discover-query').fill('Palmas');
+  await page.locator('#discover-form button').click();
+  await page.waitForFunction(()=>document.querySelector('#discover-search-list').textContent.includes('Palmas')&&document.querySelector('#discover-search-list').textContent.includes('TO'));
+  assert.ok(await page.evaluate(()=>discoveryMunicipalities?.length>=5500));
+  await page.locator('#discover-close').click();
+  await page.locator('#discover-near').click();
+  await page.locator('#discover-choose').click();
+  await page.locator('#discover-query').fill('Palmas');
+  await page.locator('#discover-form button').click();
+  await page.locator('#discover-search-list button').filter({hasText:'Palmas · TO'}).first().click();
+  assert.match(await page.locator('#discover-near-list').textContent(),/Palmas/);
+  await page.locator('#discover-radius').selectOption('100');
+  assert.match(await page.locator('#discover-near-list').textContent(),/Palmas/);
+  await page.locator('#discover-clear').click();
+  assert.equal(await page.locator('#discover-near-list').textContent(),'');
+  await context.grantPermissions(['geolocation'],{origin:base});
+  await context.setGeolocation({latitude:event.lat,longitude:event.lon,accuracy:50});
+  await page.locator('#discover-location').click();
+  await page.waitForFunction(()=>document.querySelector('#discover-near-list').textContent.includes('Palmas'),{},{timeout:15000});
+  assert.ok(await page.evaluate(()=>Math.abs(discoveryReference.lat+10.24)<.01));
+  await page.locator('#discover-clear').click();
+  assert.equal(await page.locator('#discover-near-list').textContent(),'');
+  await page.locator('#discover-close').click();
+  console.log(name+' PASS daily highlights, bulletin, real municipal index, search, manual nearby, geolocation and radius');
   const cases=[
     {id:'browser-event',mode:'event',dialog:'#event-dialog',close:'#event-close'},
     {id:'browser-region',mode:'region',dialog:'#news-dialog',close:'#news-close'},

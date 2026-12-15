@@ -99,3 +99,22 @@ dialog.reading-dialog .reading-close{position:static!important;inset:auto!import
 .reading-dialog .reading-close:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 @media(max-width:620px){dialog.reading-dialog{width:calc(100% - 16px);max-height:92dvh}.reading-dialog .reading-header{padding:8px 12px}.reading-dialog .reading-body{padding:14px 14px 20px}.reading-dialog .reading-actions{padding:10px;gap:8px}.reading-dialog .reading-actions .source-link{width:100%;justify-content:center}}
 @media(max-height:450px){dialog.reading-dialog{max-height:94dvh}.reading-dialog .reading-header{padding:4px 12px}}
+
+/* Discovery remains outside map and reading content. */
+.discovery-nav{display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.discovery-nav button,.discovery-tools button,.discovery-dialog #discover-listen{position:static;min-height:44px;padding:9px 14px;font:600 13px/1.35 system-ui,sans-serif;letter-spacing:0;border:1px solid var(--line2);border-radius:5px}
+.discovery-nav button:hover,.discovery-tools button:hover{border-color:var(--cyan);color:var(--cyan)}
+.discovery-dialog .reading-header h2{font:600 19px/1.2 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+.discovery-dialog [hidden]{display:none!important}
+.discovery-dialog .reading-body p{font-size:14px;line-height:1.55}
+.discovery-group{margin:15px 0;display:grid;gap:8px}
+.discovery-group h3{font:600 16px/1.4 system-ui,sans-serif;margin:0 0 3px}
+.discovery-item{min-height:48px}
+.discovery-item strong{font:600 14px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+.discovery-item small{font:400 12px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
+.discovery-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.discovery-tools input{min-width:0;flex:1 1 170px;min-height:44px;font:400 14px system-ui,sans-serif;padding:8px 12px;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:4px}
+.discovery-radius{display:flex;gap:12px;align-items:center;font-size:14px}
+.discovery-radius select{min-height:40px;padding:5px 10px;color:var(--text);background:var(--panel);border:1px solid var(--line2)}
+.discovery-dialog #discover-listen{background:var(--cyan);color:#071017}
+@media(max-width:620px){.discovery-nav{padding:8px;gap:5px}.discovery-nav button{flex:1;min-width:0;padding:7px 5px;font-size:12px}.discovery-tools button{flex:1 1 auto}}
