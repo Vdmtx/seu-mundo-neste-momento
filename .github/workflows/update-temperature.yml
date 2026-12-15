@@ -12,6 +12,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -38,6 +39,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Executar regressões antes de publicar
+        run: node --test scripts/*.test.mjs
       - name: Atualizar snapshot público
         run: node scripts/update-data.mjs
       - name: Bloquear publicação inconsistente
@@ -57,10 +60,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      - name: Confirmar disponibilidade do artefato no serviço de Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages" and .expired == false) | .id' | grep -q '[0-9]'; then
+              echo "Artefato github-pages disponível"; exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Artefato ainda indisponível no serviço de Actions"; exit 1
       - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
       - name: Confirmar arquivos públicos após publicar
         env:
           PUBLISHED_URL: ${{ steps.deployment.outputs.page_url }}
-        run: node scripts/verify-published.mjs "$PUBLISHED_URL"
+        run: node scripts/verify-published.mjs "$PUBLISHED_URL" --app

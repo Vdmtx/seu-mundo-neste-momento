@@ -1,3 +1,4 @@
+import '../integrity.js';
 import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
@@ -35,16 +36,14 @@ const URLS = {
 
 async function get(url, text = false) {
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(15000),
     headers: { Accept: text ? 'application/atom+xml,text/xml' : 'application/json', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' }
   });
   if (!response.ok) throw new Error(`${url} HTTP ${response.status}`);
   return text ? response.text() : response.json();
 }
 
-const number = value => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-};
+const number = SmnmIntegrity.num;
 const settled = result => result.status === 'fulfilled' ? result.value : null;
 const quakeRisk = magnitude => magnitude >= 6.5 ? 'critical' : magnitude >= 5.5 ? 'high' : magnitude >= 4.5 ? 'medium' : 'low';
 const alertRisk = level => level === 'Red' ? 'critical' : level === 'Orange' ? 'high' : 'medium';
@@ -65,13 +64,7 @@ const last = table => {
 };
 const xmlText = value => String(value || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, ' ').replace(/&(?:amp|#38);/g, '&').replace(/&quot;|&#34;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
 const xmlTag = (entry, tag) => xmlText(entry.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'))?.[1] || '');
-const utcTimestamp = value => {
-  const text = String(value || '').trim();
-  if (!text) return new Date().toISOString();
-  const normalized = /(Z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`;
-  const date = new Date(normalized);
-  return Number.isNaN(+date) ? new Date().toISOString() : date.toISOString();
-};
+const utcTimestamp = SmnmIntegrity.timestamp;
 
 function parseNews(xml, language, strictDate = false) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].flatMap(([, item]) => {
@@ -81,8 +74,8 @@ function parseNews(xml, language, strictDate = false) {
     const source = xmlTag(item, 'source');
     const rawPublisher = item.match(/<source\b[^>]*\burl=["']([^"']+)["']/i)?.[1] || '';
     const publisherUrl = /^https:\/\//i.test(rawPublisher) ? xmlText(rawPublisher) : null;
-    if (!title || !/^https?:\/\//i.test(url) || (strictDate && (!published || !Number.isFinite(Date.parse(published))))) return [];
-    return [{ title, url, domain: source || 'Google News', publisherUrl, seendate: strictDate ? new Date(published).toISOString() : utcTimestamp(published), language }];
+    if (!title || !/^https?:\/\//i.test(url) || !SmnmIntegrity.recent(published,48*3600000)) return [];
+    return [{ title, url, domain: source || 'Google News', publisherUrl, seendate: utcTimestamp(published), language }];
   });
 }
 
@@ -153,7 +146,7 @@ function parseTsunami(xml, center) {
     const lon = number(xmlTag(entry, 'geo:long'));
     if (!category || lat === null || lon === null) return [];
     const href = entry.match(/<link[^>]+rel=["']alternate["'][^>]+href=["']([^"']+)/i)?.[1] || 'https://www.tsunami.gov/';
-    const updated = xmlTag(entry, 'updated') || new Date().toISOString();
+    const updated = utcTimestamp(xmlTag(entry, 'updated')); if(!updated||!SmnmIntegrity.coord({lat,lon}))return [];
     return [{
       id: `tsunami-${center}-${updated}`,
       category: 'tsunamis',
@@ -240,7 +233,7 @@ async function loadTemperatureGrid() {
     rows.forEach((row, offset) => {
       const temperature = number(row.current?.temperature_2m);
       if (temperature !== null) values[batch.index + offset] = Math.round(temperature * 10) / 10;
-      if (row.current?.time) times.push(utcTimestamp(row.current.time));
+      if (utcTimestamp(row.current?.time)) times.push(utcTimestamp(row.current.time));
     });
     return rows.length;
   });
@@ -282,26 +275,27 @@ const sourceNames = ['USGS', 'NASA EONET', 'ISS', 'NOAA Kp', 'NOAA magnetômetro
 results.forEach((result, index) => {
   if (result.status === 'rejected') console.warn(`[fonte indisponível] ${sourceNames[index]}: ${result.reason?.message || result.reason}`);
 });
-const events = [];
+let events = [];
 
-if (quakes.status === 'fulfilled') events.push(...(quakes.value.features || []).map(feature => {
-  const magnitude = number(feature.properties.mag) || 0;
-  return {
+if (quakes.status === 'fulfilled') events.push(...(Array.isArray(quakes.value?.features)?quakes.value.features:[]).flatMap(feature => {
+  const magnitude = number(feature?.properties?.mag),time=utcTimestamp(feature?.properties?.time),coordinates=feature?.geometry?.coordinates;
+  if(magnitude===null||!time||!Array.isArray(coordinates)||!feature.id)return [];
+  return [{
     id: `usgs-${feature.id}`, category: 'earthquakes', severity: quakeRisk(magnitude), title: `Terremoto ${magnitude.toFixed(1)}`,
     location: feature.properties.place || 'Local não informado', summary: `Evento sísmico publicado pelo USGS. Profundidade aproximada de ${number(feature.geometry.coordinates[2])?.toFixed(1) ?? '—'} km.`,
-    metric: `M ${magnitude.toFixed(1)}`, timestamp: new Date(feature.properties.time).toISOString(), source: 'USGS',
+    metric: `M ${magnitude.toFixed(1)}`, timestamp: time, source: 'USGS',
     lat: feature.geometry.coordinates[1], lon: feature.geometry.coordinates[0], url: feature.properties.url
-  };
+  }];
 }));
 
 if (eonet.status === 'fulfilled') events.push(...(eonet.value.events || []).flatMap(item => {
   const geometry = item.geometry?.at(-1);
-  if (!geometry || geometry.type !== 'Point') return [];
+  if (!geometry || geometry.type !== 'Point' || !Array.isArray(geometry.coordinates) || !item.id) return [];
   const category = naturalCategory(item.categories?.[0]?.title);
   if (category === 'earthquakes') return [];
   return [{
     id: `eonet-${item.id}`, category, severity: ['volcanoes', 'storms'].includes(category) ? 'high' : ['wildfires', 'floods'].includes(category) ? 'medium' : 'low',
-    title: { wildfires: 'Incêndio ativo', storms: 'Tempestade monitorada', volcanoes: 'Atividade vulcânica', floods: 'Inundação ativa', other: 'Evento natural' }[category],
+    title: { wildfires: 'Incêndio ativo', storms: 'Tempestade monitorada', volcanoes: 'Atividade vulcânica', floods: 'Inundação ativa', other: 'Evento natural' }[category] || 'Evento natural',
     location: item.title, summary: item.description || 'Evento aberto acompanhado pelo NASA EONET.',
     metric: geometry.magnitudeValue ? `${geometry.magnitudeValue} ${geometry.magnitudeUnit || ''}` : 'ATIVO', timestamp: geometry.date,
     source: 'NASA EONET', lat: geometry.coordinates[1], lon: geometry.coordinates[0], url: item.sources?.[0]?.url || item.link
@@ -341,7 +335,9 @@ const news = [...new Map([
   ...(newsEn.status === 'fulfilled' ? parseNews(newsEn.value, 'en') : []),
   ...(newsEs.status === 'fulfilled' ? parseNews(newsEs.value, 'es') : [])
 ].map(article => [article.title.toLowerCase(), article])).values()].sort((a, b) => new Date(b.seendate) - new Date(a.seendate)).slice(0, 120);
-events.push(...await deriveMediaDisasterEvents(news));
+// Country-level media clusters remain news, not geolocated physical incidents.
+// No inferred country-centroid disaster markers are emitted.
+
 const conflictNews = ['pt-BR', 'en', 'es'].flatMap((language, index) => {
   const result = [conflictPt, conflictEn, conflictEs][index];
   return (result.status === 'fulfilled' ? parseNews(result.value, language) : []).map(article => ({ ...article, topic: 'conflict-media' })).sort((a, b) => new Date(b.seendate) - new Date(a.seendate)).slice(0, 20);
@@ -357,7 +353,9 @@ function enrichCoverage(article){
 const enrichedBrazil = brazilNews.articles.map(enrichCoverage);
 const cityHighlights = municipalHighlights(enrichedBrazil, municipalities);
 const issPhotoData = await issPhotoTask;
+events=[...new Map(events.filter(e=>SmnmIntegrity.event(e)).map(e=>[e.id,{...e,timestamp:utcTimestamp(e.timestamp)}])).values()];
 const eventCoverage = Object.fromEntries(events.map(event=>[event.id,{videos:matchEventCoverage(event,mediaFeeds.videos),reports:matchEventCoverage(event,mediaFeeds.news)}]).filter(([,row])=>row.videos.length||row.reports.length));
+const issPosition=iss.status==='fulfilled'?{lat:iss.value.latitude,lon:iss.value.longitude,altitude:iss.value.altitude,velocity:iss.value.velocity,timestamp:utcTimestamp(number(iss.value.timestamp)===null?null:number(iss.value.timestamp)*1000)}:null;
 const snapshot = {
   issPhotos: issPhotoData.photos,
   issPhotoStatus: issPhotoData.status,
@@ -368,8 +366,8 @@ const snapshot = {
   brazilNewsSources: brazilNews.status,
   generatedAt: new Date().toISOString(),
   events: events.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)),
-  iss: iss.status === 'fulfilled' ? { lat: iss.value.latitude, lon: iss.value.longitude, altitude: iss.value.altitude, velocity: iss.value.velocity, timestamp: new Date(iss.value.timestamp * 1000).toISOString() } : null,
-  space: { kp: number(kpRow?.Kp ?? kpRow?.kp), bz: number(magRow?.bz_gsm ?? magRow?.bz), wind: number(plasmaRow?.proton_speed ?? plasmaRow?.speed), time: kpRow?.time_tag || magRow?.time_tag || plasmaRow?.time_tag || new Date().toISOString() },
+  iss: SmnmIntegrity.iss(issPosition)?issPosition:null,
+  space: { kp: number(kpRow?.Kp ?? kpRow?.kp), bz: number(magRow?.bz_gsm ?? magRow?.bz), wind: number(plasmaRow?.proton_speed ?? plasmaRow?.speed), time: utcTimestamp(kpRow?.time_tag || magRow?.time_tag || plasmaRow?.time_tag) },
   aurora: auroraPoints,
   airQuality: settled(air) || [],
   temperatureGrid: settled(temperatureGrid),

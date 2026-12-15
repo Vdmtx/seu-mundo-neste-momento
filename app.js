@@ -100,19 +100,20 @@ function source(id, label, ok, count = 0, message = '', publishedAt = null, stal
 function riskForQuake(magnitude) { return magnitude >= 6.5 ? 'critical' : magnitude >= 5.5 ? 'high' : magnitude >= 4.5 ? 'medium' : 'low'; }
 function naturalCategory(raw = '') { const text = raw.toLowerCase(); if (text.includes('wildfire')) return 'wildfires'; if (text.includes('storm') || text.includes('cyclone') || text.includes('severe')) return 'storms'; if (text.includes('volcano')) return 'volcanoes'; if (text.includes('tsunami')) return 'tsunamis'; if (text.includes('landslide')) return 'landslides'; if (text.includes('flood')) return 'floods'; return 'other'; }
 function naturalRisk(category, date) { const hours = (Date.now() - new Date(date).getTime()) / 36e5; if (category === 'volcanoes' || category === 'storms') return hours < 48 ? 'high' : 'medium'; if (category === 'wildfires' || category === 'floods') return hours < 72 ? 'medium' : 'low'; return 'low'; }
-function fmtTime(value, withDate = false) { const date = new Date(value); if (Number.isNaN(+date)) return '—'; return new Intl.DateTimeFormat(window.i18n.locale(), withDate ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' } : { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(date) + ' UTC'; }
+function fmtTime(value, withDate = false) { const date = new Date(value); if (value == null || Number.isNaN(+date)) return '—'; return new Intl.DateTimeFormat(window.i18n.locale(), withDate ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' } : { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(date) + ' UTC'; }
 function timeAgo(value) { const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000)); const relative = new Intl.RelativeTimeFormat(window.i18n.locale(), { numeric: 'always', style: 'narrow' }); if (seconds < 60) return relative.format(-seconds, 'second'); if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), 'minute'); return relative.format(-Math.floor(seconds / 3600), 'hour'); }
 function sourceFreshness(item) { const publishedDate = new Date(item.publishedAt); const hasPublication = item.publishedAt && !Number.isNaN(+publishedDate); const reference = hasPublication ? item.publishedAt : item.checkedAt; const age = Date.now() - new Date(reference).getTime(); const stale = item.ok && item.staleAfterMs != null && Number.isFinite(age) && age > item.staleAfterMs; return { stale, text: `${t(hasPublication ? 'sources.published' : 'sources.checked')} ${timeAgo(reference)}` }; }
 function tableLast(raw) { if (!Array.isArray(raw) || !raw.length) return null; if (raw[0] && typeof raw[0] === 'object' && !Array.isArray(raw[0])) return raw.reduce((latest, row) => !latest || new Date(row.time_tag || 0) > new Date(latest.time_tag || 0) ? row : latest, null); if (raw.length < 2 || !Array.isArray(raw[0])) return null; const headers = raw[0]; for (let index = raw.length - 1; index > 0; index--) if (Array.isArray(raw[index])) return Object.fromEntries(headers.map((key, column) => [key, raw[index][column]])); return null; }
-function num(value) { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : null; }
-function utcTimestamp(value) { const text = String(value || '').trim(); if (!text) return new Date().toISOString(); const normalized = /(Z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`; const date = new Date(normalized); return Number.isNaN(+date) ? new Date().toISOString() : date.toISOString(); }
+function num(value) { return SmnmIntegrity.num(value); }
+function utcTimestamp(value) { return SmnmIntegrity.timestamp(value); }
 function sample(rows, maximum) { if (rows.length <= maximum) return rows; const step = rows.length / maximum; return Array.from({ length: maximum }, (_, index) => rows[Math.floor(index * step)]); }
 function kpScale(kp) { if (kp == null || kp < 5) return ['G0', t('kp.none')]; if (kp < 6) return ['G1', t('kp.minor')]; if (kp < 7) return ['G2', t('kp.moderate')]; if (kp < 8) return ['G3', t('kp.strong')]; if (kp < 9) return ['G4', t('kp.severe')]; return ['G5', t('kp.extreme')]; }
 
 async function loadSnapshot() {
   try {
     const next = await json(`data/snapshot.json?t=${Date.now()}`, 8000);
-    next.events = (next.events || []).map(event => ({ ...event, timestamp: utcTimestamp(event.timestamp) }));
+    if(!SmnmIntegrity.recent(next.generatedAt,45*60000)||!Array.isArray(next.events))throw Error('Snapshot stale or invalid');
+    next.events = next.events.filter(event=>SmnmIntegrity.event(event)).map(event => ({ ...event, timestamp: utcTimestamp(event.timestamp) }));
     state.snapshot = next;
     state.airQuality = next.airQuality || [];
     renderLocalAir();
@@ -127,37 +128,49 @@ async function loadSnapshot() {
     source('temperature-grid', state.temperatureGrid?.source || 'NOAA GFS', Boolean(state.temperatureGrid), state.temperatureGrid?.values?.filter(Number.isFinite).length || 0, '', state.temperatureGrid?.observedAt || null, 8 * 3600000);
     source('news-cache', 'GOOGLE NEWS RSS', state.news.length > 0, state.news.length, t('sources.newsCache'), next.generatedAt, 45 * 60000);
     source('conflict-media', 'GOOGLE NEWS / CONFLITOS', state.conflictNews.length > 0, state.conflictNews.length, t('sources.conflictMedia'), next.generatedAt, 45 * 60000);
-  } catch { if (!state.snapshot) state.snapshot = null; }
+  } catch(error) { source('snapshot','SNAPSHOT ACTIONS',false,0,error.message,state.snapshot?.generatedAt,45*60000); }
 }
 
-function snapshotOnlyEvents() { return (state.snapshot?.events || []).filter(event => event.source === 'GDACS' || /^NOAA PA|^NOAA PH/.test(event.source) || event.source === 'COBERTURA JORNALÍSTICA MULTIFONTE'); }
+function snapshotOnlyEvents() { return SmnmIntegrity.recent(state.snapshot?.generatedAt,45*60000)?(state.snapshot.events||[]).filter(event=>SmnmIntegrity.event(event)&&(event.source==='GDACS'||/^NOAA PA|^NOAA PH/.test(event.source)||event.source==='COBERTURA JORNALÍSTICA MULTIFONTE')):[]; }
 function dedupeEvents(events) { return [...new Map(events.map(event => [event.id, event])).values()]; }
 
-async function loadWorld() {
-  const tasks = await Promise.allSettled([json(API.usgs), json(API.eonet)]);
-  let events = [...snapshotOnlyEvents()];
-  if (tasks[0].status === 'fulfilled') {
-    const rows = tasks[0].value.features || [];
-    events.push(...rows.map(feature => ({
-      id: `usgs-${feature.id}`, category: 'earthquakes', severity: riskForQuake(num(feature.properties.mag) || 0), title: t('event.quake', { magnitude: num(feature.properties.mag)?.toFixed(1) ?? '—' }),
-      location: feature.properties.place || t('event.unknownLocation'), summary: t('event.quakeSummary', { depth: num(feature.geometry.coordinates[2])?.toFixed(1) ?? '—' }),
-      metric: `M ${num(feature.properties.mag)?.toFixed(1) ?? '—'}`, timestamp: new Date(feature.properties.time).toISOString(), source: 'USGS',
-      lat: feature.geometry.coordinates[1], lon: feature.geometry.coordinates[0], url: feature.properties.url
-    })));
-    source('usgs', 'USGS', true, rows.length, '', rows[0]?.properties?.time ? new Date(rows[0].properties.time).toISOString() : null);
-  } else source('usgs', 'USGS', false, 0, tasks[0].reason?.message);
-  if (tasks[1].status === 'fulfilled') {
-    const rows = (tasks[1].value.events || []).flatMap(item => {
-      const geometry = item.geometry?.at(-1); if (!geometry || !Array.isArray(geometry.coordinates) || geometry.type !== 'Point') return [];
-      const category = naturalCategory(item.categories?.[0]?.title); if (category === 'earthquakes') return [];
-      return [{ id: `eonet-${item.id}`, category, severity: naturalRisk(category, geometry.date), title: t({ wildfires: 'event.wildfire', storms: 'event.storm', volcanoes: 'event.volcano', floods: 'event.flood', other: 'event.other' }[category]), location: item.title, summary: item.description || t('event.eonetSummary'), metric: geometry.magnitudeValue ? `${geometry.magnitudeValue} ${geometry.magnitudeUnit || ''}` : t('event.active'), timestamp: geometry.date, source: `NASA EONET${item.sources?.[0]?.id ? ' / ' + item.sources[0].id : ''}`, lat: geometry.coordinates[1], lon: geometry.coordinates[0], url: item.sources?.[0]?.url || item.link }];
-    });
-    events.push(...rows); source('eonet', 'NASA EONET', true, rows.length, '', rows[0]?.timestamp || null);
-  } else source('eonet', 'NASA EONET', false, 0, tasks[1].reason?.message);
-  if (!events.length && state.snapshot?.events?.length) { events = state.snapshot.events; source('snapshot', 'SNAPSHOT ACTIONS', true, events.length, 'Contingência'); }
-  state.events = dedupeEvents(events).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-  processCriticalNotifications();
-  state.updatedAt = new Date().toISOString(); renderAll();
+let worldRequest=null;
+async function loadWorld(){
+ if(worldRequest)return worldRequest;
+ worldRequest=(async()=>{
+  const tasks=await Promise.allSettled([json(API.usgs),json(API.eonet)]), now=Date.now(),checkedAt=new Date(now).toISOString();
+  const previous=state.events,events=[...snapshotOnlyEvents()];
+  const quakeRows=feature=>{
+    const p=feature?.properties||{},c=feature?.geometry?.coordinates||[],m=num(p.mag),timestamp=utcTimestamp(p.time);
+    if(!feature?.id||m===null||!timestamp)return [];
+    const row={id:'usgs-'+feature.id,category:'earthquakes',severity:riskForQuake(m),title:t('event.quake',{magnitude:m.toFixed(1)}),location:p.place||t('event.unknownLocation'),summary:t('event.quakeSummary',{depth:num(c[2])?.toFixed(1)??'—'}),metric:'M '+m.toFixed(1),timestamp,source:'USGS',lat:c[1],lon:c[0],url:p.url,checkedAt};
+    return SmnmIntegrity.event(row,now)?[row]:[];
+  };
+  const eonetRows=item=>{
+    const g=item?.geometry?.at(-1);if(!item?.id||g?.type!=='Point'||!Array.isArray(g.coordinates))return [];
+    const category=naturalCategory(item.categories?.[0]?.title||'');if(category==='earthquakes')return [];
+    const row={id:'eonet-'+item.id,category,severity:naturalRisk(category,g.date),title:t(({wildfires:'event.wildfire',storms:'event.storm',volcanoes:'event.volcano',floods:'event.flood'})[category]||'event.other'),location:item.title,summary:item.description||t('event.eonetSummary'),metric:num(g.magnitudeValue)!==null?g.magnitudeValue+' '+(g.magnitudeUnit||''):t('event.active'),timestamp:utcTimestamp(g.date),source:'NASA EONET'+(item.sources?.[0]?.id?' / '+item.sources[0].id:''),lat:g.coordinates[1],lon:g.coordinates[0],url:item.sources?.[0]?.url||item.link,checkedAt};
+    return SmnmIntegrity.event(row,now)?[row]:[];
+  };
+  for(const [i,key,label,field,parser] of [[0,'usgs','USGS','features',quakeRows],[1,'eonet','NASA EONET','events',eonetRows]]){
+    try{
+      if(tasks[i].status!=='fulfilled')throw tasks[i].reason;
+      const raw=SmnmIntegrity.rows(tasks[i].value,field), parsed=raw.flatMap(parser);
+      // A nonempty USGS response with no valid earthquake is corruption, not a successful empty feed.
+      if(i===0&&raw.length&&!parsed.length)throw Error('No valid USGS records');
+      events.push(...parsed);source(key,label,true,parsed.length,'',parsed.map(e=>e.timestamp).sort().at(-1)||null);
+    }catch(error){
+      const cached=SmnmIntegrity.fallbackEvents(label,state.snapshot,previous,now);
+      events.push(...cached);source(key,label,false,cached.length,t('integrity.fallback',{count:cached.length})+' · '+(error?.message||'Unavailable'),cached.map(e=>e.cachedAt).sort().at(-1)||null,45*60000);
+    }
+  }
+  state.events=dedupeEvents(events).sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
+  state.updatedAt=checkedAt;
+  if(state.selected&&!state.events.some(e=>e.id===state.selected))state.selected=null;
+  try{processCriticalNotifications();}catch(error){console.warn('Notification unavailable',error);}
+  renderAll();
+ })();
+ try{return await worldRequest;}finally{worldRequest=null;}
 }
 
 function addIssTrail(point) {
@@ -169,15 +182,17 @@ async function loadIss() {
   try {
     const data = await json(API.iss, 9000);
     state.iss = { lat: data.latitude, lon: data.longitude, altitude: data.altitude, velocity: data.velocity, timestamp: new Date(data.timestamp * 1000).toISOString() };
+    if(!SmnmIntegrity.iss(state.iss))throw Error('Invalid ISS position');
     addIssTrail(state.iss); source('iss', 'ISS / WTIA', true, 1, '', state.iss.timestamp, 60000);
     $('#iss-status').textContent = `ISS: ${state.iss.lat.toFixed(2)}°, ${state.iss.lon.toFixed(2)}° · ${Math.round(state.iss.altitude)} KM`;
   } catch (error) {
-    const fallback = state.snapshot?.iss;
-    if (fallback) { state.iss = fallback; addIssTrail(fallback); source('iss', 'ISS / SNAPSHOT', true, 1, 'Contingência', fallback.timestamp, 30 * 60000); }
+    const fallback = [state.snapshot?.iss,state.iss].filter(p=>SmnmIntegrity.iss(p)).sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp))[0];
+    state.iss=fallback||null;
+    if (fallback) { source('iss', 'ISS / SNAPSHOT', false, 1, t('integrity.fallback',{count:1}), fallback.timestamp, 30 * 60000); }
     else source('iss', 'ISS / WTIA', false, 0, error.message);
     $('#iss-status').textContent = fallback ? t('iss.snapshot') : t('iss.unavailable');
   }
-  renderGlobeData();
+  if(state.showIss&&!state.temperatureOnly)renderGlobeData();
 }
 
 async function loadSpace() {
@@ -242,7 +257,7 @@ function renderCategories() { $('#category-list').innerHTML = categories.map(([i
 function renderSources() { const list = [...state.sources.values()]; const decorated = list.map(item => ({ ...item, freshness: sourceFreshness(item) })); $('#source-list').innerHTML = decorated.length ? decorated.map(item => `<div class="source-row ${item.ok ? 'ok' : ''} ${item.freshness.stale ? 'stale' : ''}" title="${esc(item.message || '')}"><span><i></i><span>${esc(item.label)}<small>${esc(item.freshness.text)}${item.freshness.stale ? ` · ${esc(t('sources.stale'))}` : ''}</small></span></span><b>${item.ok ? esc(t('sources.ok', { count: item.count })) : esc(t('sources.fail'))}</b></div>`).join('') : `<span class="muted">${esc(t('sources.loading'))}</span>`; const healthy = decorated.filter(item => item.ok && !item.freshness.stale).length; $('#source-count').textContent = healthy; $('#online-dot').className = `live-dot ${healthy === 0 ? 'offline' : healthy < decorated.length ? 'partial' : ''}`; $('#system-status').textContent = healthy === 0 ? t('system.offline') : healthy < decorated.length ? t('system.partial') : t('system.online'); }
 function renderFeed() { const rows = filteredEvents().slice(0, 12); $('#visible-count').textContent = filteredEvents().length; $('#feed-count').textContent = rows.length; $('#event-feed').innerHTML = rows.length ? rows.map(event => { const selected = state.selected === event.id; return `<button class="event-item ${selected ? 'active' : ''}" data-id="${esc(event.id)}">${symbolMarkup(symbolKind(event), severityColors[event.severity], selected)}<span><strong>${esc(displayEventTitle(event))}</strong><small>${esc(event.location)} · ${fmtTime(event.timestamp)}</small></span><span>${esc(event.metric)}</span></button>`; }).join('') : `<p class="muted" style="padding:18px">${esc(t('event.none'))}</p>`; document.querySelectorAll('.event-item').forEach(button => button.onclick = () => selectEvent(button.dataset.id)); }
 function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); loadWeather(event.lat, event.lon); loadNews(event.location, event.lat, event.lon); setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
-function renderSpotlight(event) { if (!event) event = filteredEvents()[0]; if (!event) return; $('#risk-chip').textContent = t(`risk.${event.severity}`); $('#risk-chip').style.borderColor = severityColors[event.severity]; $('#risk-chip').style.color = severityColors[event.severity]; $('#spot-title').textContent = displayEventTitle(event).toUpperCase(); $('#spot-location').textContent = event.location; $('#spot-summary').textContent = event.summary; $('#spot-metric').textContent = event.metric; $('#spot-source').textContent = event.source; $('#spot-time').textContent = fmtTime(event.timestamp, true); $('#spot-coordinates').textContent = `${event.lat.toFixed(2)}, ${event.lon.toFixed(2)}`; const link = $('#spot-link'); const verified = safeUrl(event.url); link.hidden = verified === '#'; if (verified !== '#') link.href = verified; const details = $('#event-detail-button'); details.hidden = false; details.onclick = () => openEventDetail(event); renderCoordinate(event.lat, event.lon); }
+function renderSpotlight(event) { if (!event) event = filteredEvents()[0]; if (!event) { for(const id of ['risk-chip','spot-title','spot-location','spot-summary','spot-metric','spot-source','spot-time','spot-coordinates'])$('#'+id).textContent='—'; $('#spot-link').hidden=true; $('#event-detail-button').hidden=true; return; } $('#risk-chip').textContent = t(`risk.${event.severity}`); $('#risk-chip').style.borderColor = severityColors[event.severity]; $('#risk-chip').style.color = severityColors[event.severity]; $('#spot-title').textContent = displayEventTitle(event).toUpperCase(); $('#spot-location').textContent = event.location; $('#spot-summary').textContent = event.summary; $('#spot-metric').textContent = event.metric; $('#spot-source').textContent = event.source+(event.cached?' · '+t('integrity.cached'):''); $('#spot-time').textContent = fmtTime(event.timestamp, true); $('#spot-coordinates').textContent = event.source==='COBERTURA JORNALÍSTICA MULTIFONTE'?t('integrity.approximate'):`${event.lat.toFixed(2)}, ${event.lon.toFixed(2)}`; const link = $('#spot-link'); const verified = safeUrl(event.url); link.hidden = verified === '#'; if (verified !== '#') link.href = verified; const details = $('#event-detail-button'); details.hidden = false; details.onclick = () => openEventDetail(event); renderCoordinate(event.lat, event.lon); }
 
 function eventCategoryLabel(event) { return t(categories.find(([id]) => id === event.category)?.[2] || 'cat.other'); }
 function coordinateLabel(value, positive, negative) { return `${Math.abs(Number(value)).toFixed(5)}° ${Number(value) >= 0 ? positive : negative}`; }
@@ -351,10 +366,10 @@ function openEventDetail(event) {
   state.detailRegion = null;
   const risk = $('#event-detail-risk'); risk.textContent = t(`risk.${event.severity}`); risk.style.color = severityColors[event.severity];
   $('#event-detail-title').textContent = displayEventTitle(event); $('#event-detail-location').textContent = event.location; $('#event-detail-summary').textContent = event.summary;
-  $('#event-detail-category').textContent = eventCategoryLabel(event); $('#event-detail-metric').textContent = event.metric; $('#event-detail-source').textContent = event.source;
-  $('#event-detail-time').textContent = fmtTime(event.timestamp, true); $('#event-detail-coordinates').textContent = `${coordinateLabel(event.lat, 'N', 'S')} · ${coordinateLabel(event.lon, 'E', 'W')}`; $('#event-detail-checked').textContent = state.updatedAt ? fmtTime(state.updatedAt, true) : '—';
+  $('#event-detail-category').textContent = eventCategoryLabel(event); $('#event-detail-metric').textContent = event.metric; $('#event-detail-source').textContent = event.source+(event.cached?' · '+t('integrity.cached'):'');
+  $('#event-detail-time').textContent = fmtTime(event.timestamp, true); $('#event-detail-coordinates').textContent = event.source==='COBERTURA JORNALÍSTICA MULTIFONTE'?t('integrity.approximate'):`${coordinateLabel(event.lat, 'N', 'S')} · ${coordinateLabel(event.lon, 'E', 'W')}`; $('#event-detail-checked').textContent = state.updatedAt ? fmtTime(state.updatedAt, true) : '—';
   $('#event-detail-reported-location').textContent = event.location; $('#event-detail-near-region').textContent = t('eventDetail.locating'); $('#event-detail-distance').textContent = '';
-  const mapUrl = new URL('https://www.openstreetmap.org/'); mapUrl.searchParams.set('mlat', event.lat); mapUrl.searchParams.set('mlon', event.lon); mapUrl.hash = `map=7/${event.lat}/${event.lon}`; $('#event-map-link').href = mapUrl.href;
+  const mapUrl = new URL('https://www.openstreetmap.org/'); mapUrl.searchParams.set('mlat', event.lat); mapUrl.searchParams.set('mlon', event.lon); mapUrl.hash = `map=7/${event.lat}/${event.lon}`; $('#event-map-link').href = mapUrl.href; $('#event-map-link').hidden=event.source==='COBERTURA JORNALÍSTICA MULTIFONTE';
   $('#event-related-news').innerHTML = `<p class="muted">${esc(t('eventDetail.relatedLoading'))}</p>`;
   renderEventMedia(event, []);
   updateEventFavoriteButton();
@@ -975,11 +990,14 @@ function renderLocalAir(lat, lon) {
   }
   card.textContent=nearest?t('media.localAir',{aqi:Math.round(nearest.row.aqi),pm:nearest.row.pm25==null?'—':Number(nearest.row.pm25).toFixed(1),distance:Math.round(nearest.distance),time:nearest.row.time||nearest.row.timestamp||'—'}):t('layer.airUnavailable');
 }
+let weatherRequest=0;
 async function loadWeather(lat, lon) {
+  if(!SmnmIntegrity.coord({lat,lon}))return;
+  const request=++weatherRequest;
   renderLocalAir(lat,lon);
   const card = $('#weather-card'); card.hidden = false; card.textContent = t('weather.loading');
-  try { const url = new URL(API.weather); url.searchParams.set('latitude', lat); url.searchParams.set('longitude', lon); url.searchParams.set('current', 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'); url.searchParams.set('timezone', 'auto'); const data = await json(url); card.innerHTML = `<strong>${data.current.temperature_2m} °C</strong><br>${esc(t('weather.feels'))} ${data.current.apparent_temperature} °C · ${esc(t('weather.humidity'))} ${data.current.relative_humidity_2m}%<br>${esc(t('weather.wind'))} ${data.current.wind_speed_10m} km/h · ${esc(data.timezone_abbreviation || data.timezone)}`; source('weather', 'OPEN-METEO', true, 1); }
-  catch (error) { card.textContent = t('weather.unavailable', { error: error.message }); source('weather', 'OPEN-METEO', false, 0, error.message); }
+  try { const url = new URL(API.weather); url.searchParams.set('latitude', lat); url.searchParams.set('longitude', lon); url.searchParams.set('current', 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'); url.searchParams.set('timezone', 'auto'); const data = await json(url); if(request!==weatherRequest)return; const c=data.current||{}, values=['temperature_2m','apparent_temperature','relative_humidity_2m','wind_speed_10m'].map(k=>num(c[k])); if(values[0]===null)throw Error('Invalid weather response'); card.innerHTML = `<strong>${esc(values[0])} °C</strong><br>${esc(t('weather.feels'))} ${esc(values[1]??'—')} °C · ${esc(t('weather.humidity'))} ${esc(values[2]??'—')}%<br>${esc(t('weather.wind'))} ${esc(values[3]??'—')} km/h · ${esc(data.timezone_abbreviation || data.timezone)}`; source('weather', 'OPEN-METEO', true, 1); }
+  catch (error) { if(request!==weatherRequest)return; card.textContent = t('weather.unavailable', { error: error.message }); source('weather', 'OPEN-METEO', false, 0, error.message); }
 }
 
 let currentNews = [];
@@ -1022,7 +1040,7 @@ function toggleSatellite(active) {
 function storedAlertIds() { try { return new Set(JSON.parse(localStorage.getItem('seen-critical-events') || '[]')); } catch { return new Set(); } }
 function saveAlertIds(ids) { try { localStorage.setItem('seen-critical-events', JSON.stringify([...ids].slice(-200))); } catch { /* armazenamento pode estar desativado */ } }
 function processCriticalNotifications() {
-  const critical = state.events.filter(event => event.severity === 'critical');
+  const critical = state.events.filter(event => event.severity === 'critical'&&!event.cached&&event.source!=='COBERTURA JORNALÍSTICA MULTIFONTE'&&SmnmIntegrity.recent(event.timestamp,24*3600000));
   const seen = storedAlertIds();
   if (!state.notificationsReady) { critical.forEach(event => seen.add(event.id)); saveAlertIds(seen); return; }
   for (const event of critical) {
