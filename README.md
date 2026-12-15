@@ -107,3 +107,8 @@ Validação compartilhada de números, datas, coordenadas e registros: ausência
 ## Versão 37 — experiência cidadão e avançada
 
 Modo cidadão padrão, preferência armazenada localmente. Modo avançado preserva controles e dados técnicos; a troca não modifica camadas ou visualização 2D/3D selecionadas. Notícias regionais são habilitadas na inicialização do modo cidadão e abrem uma ficha em ambos os mapas. A ficha explica a categoria e, quando disponível, a magnitude ou o nível de alerta oficial. Não infere número de vítimas, danos ou previsões; separa a descrição original das explicações gerais. Detalhes técnicos são expansíveis. Leitura em voz alta usa a API SpeechSynthesis do navegador sob demanda, sem API paga, com voz/idioma conforme disponibilidade. Notícias e conflitos leem a manchete original; a ocorrência lê a explicação no idioma escolhido. Tradução e cobertura audiovisual conservam as limitações anteriores. Textos em português, inglês e espanhol. Os testes Chromium verificam alternância, persistência e fichas em mouse e toque.
+
+
+## Versão 38 — boletins falados e mapa em primeiro plano
+
+Modo cidadão com filtros recolhidos, mapa ampliado, menos controles técnicos e ações maiores. Boletins usam manchete, autoria, data disponível, referência regional explícita e até um pequeno trecho já coletado de fonte relacionada, sempre atribuído. Sem trecho, o boletim informa a limitação, não inventa detalhes. O áudio usa o texto exibido, no idioma original da notícia; o tempo é aproximado e depende da voz do navegador. O modo avançado mantém os controles. Nenhum novo serviço ou custo.
