@@ -6,10 +6,8 @@ const tr=(pt,en,es)=>lang()==='pt-BR'?pt:lang()==='es'?es:en;
 const ui=(tag,id,cls)=>{const n=el(tag,'',cls);if(id)n.id=id;return n};
 const bar=()=>ui('div','','daily-tools');
 function button(text,fn){const b=el('button',text);b.type='button';b.onclick=fn;return b}
-function track(key){
- try{if(localStorage.getItem('analytics-consent')==='granted' && analyticsLoaded)window.gtag('event','smnm_'+key)}catch{}
-}
-const features={'discover-today':'today','discover-near':'nearby','discover-search':'search','discover-listen':'audio','citizen-mode':'citizen','advanced-mode':'advanced','camera-link':'cameras','iss-stage-button':'iss','regions-button':'regions','my-world-button':'favorites','view-button':'view_switch'};
+const track=smnmTrack;
+const features={'map-pan':'map_pan','map-expand':'map_expand','map-lite':'map_lite','world-lead':'headline','event-share-button':'share_event','news-preview-link':'news_source','event-detail-link':'event_source','discover-today':'today','discover-near':'nearby','discover-search':'search','discover-listen':'audio','citizen-mode':'citizen','advanced-mode':'advanced','camera-link':'cameras','iss-stage-button':'iss','regions-button':'regions','my-world-button':'favorites','view-button':'view_switch'};
 document.addEventListener('click',e=>{
  const id=e.target.closest('button,a')?.id;
  if(Object.hasOwn(features,id))track(features[id]);
@@ -18,6 +16,7 @@ for(const type of ['event','news','conflict']){
  const dialog=$('#'+type+'-dialog');
  new MutationObserver(()=>{if(dialog.open)track(type+'_open')}).observe(dialog,{attributes:true,attributeFilter:['open']});
 }
+$('#map-filters')?.addEventListener('change',()=>track('map_filter'));
 const local=$('#daily-local');
 try{local.checked=localStorage.getItem('smnm-local')==='1'}catch{}
 local.onchange=()=>{try{localStorage.setItem('smnm-local',local.checked?'1':'0')}catch{}};
@@ -239,13 +238,13 @@ window.smnmCard=(item,event)=>{
    const blob=await cardFile(r);if(!blob)throw Error();
    const file=new File([blob],'SMNM.png',{type:'image/png'});
    if(navigator.canShare?.({files:[file]})&&navigator.share){
-    try{await navigator.share({files:[file],text:title(r)+' '+safeUrl(item.url)+(event?' '+location.origin+location.pathname+'?event='+encodeURIComponent(item.id):'')});return}catch(e){if(e.name==='AbortError')return}
+    try{await navigator.share({files:[file],text:title(r)+' '+safeUrl(item.url)+(event?' '+smnmShareURL(item.id):'')});return}catch(e){if(e.name==='AbortError')return}
    }
    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }catch{feedback.textContent=tr('Não foi possível gerar o card.','Could not create card.','No se pudo crear la tarjeta.')}
   finally{share.disabled=false}
  });
- const link=event&&state.events.some(e=>e.id===item.id)?location.origin+location.pathname+'?event='+encodeURIComponent(item.id):safeUrl(item.url);
+ const link=event&&state.events.some(e=>e.id===item.id)?smnmShareURL(item.id):safeUrl(item.url);
  if(link!=='#')tools.append(button(tr('Compartilhar link','Share link','Compartir enlace'),async()=>{
   try{
    if(navigator.share)await navigator.share({title:title(r),text:title(r),url:link});

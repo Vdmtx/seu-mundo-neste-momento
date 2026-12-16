@@ -414,7 +414,7 @@ function openEventDetail(event) {
 }
 async function shareSelectedEvent() {
   const event = state.events.find(item => item.id === state.selected); if (!event) return;
-  const url = new URL(location.href); url.search = ''; url.searchParams.set('event', event.id);
+  const url = new URL(smnmShareURL(event.id));
   const text = `${displayEventTitle(event)}\n${event.location}\n${event.metric} · ${fmtTime(event.timestamp, true)}\n${t('eventDetail.source')}: ${event.source}`;
   const status = $('#event-share-status');
   try {
@@ -426,6 +426,7 @@ async function shareSelectedEvent() {
 let globe, map, baseMapLayer, satelliteLayer, regionLayer, conflictLayer, issTrailLayer, temperatureLayer, auroraLayer, regionRenderFrame, activeGlobeTexture = '', fallbackTemperatureTexture = null, auroraTextureCache = null, auroraTextureRequest = 0;
 let mapMarkers = [], environmentMarkers = [], issMapMarker = null;
 function activateGlobePoint(point) {
+  smnmTrack('globe_marker');
   if (point.clusterEvents?.length) { state.expandedGlobeCluster = point.id; globe?.pointOfView({ lat: point.lat, lng: point.lon, altitude: .72 }, 700); renderGlobeData(); return; }
   if (point.eventId) selectEvent(point.eventId);
   else if (point.kind === 'conflict-media') selectConflictRegion(point);
@@ -1061,7 +1062,7 @@ function reconcilePins(pool,rows){
   if(!pin){
    const marker=L.marker([lat,lon],{icon,keyboard:true,title,zIndexOffset:priority}).addTo(map);
    pin={marker,icon,title,priority,lat,lon};pool.set(key,pin);
-   marker.on('click',()=>pin.action());
+   marker.on('click',()=>{smnmTrack('map_marker');pin.action()});
    if(!compactMap.matches)marker.bindTooltip(()=>pin.tip);
   }else{
    if(pin.lat!==lat||pin.lon!==lon)pin.marker.setLatLng([lat,lon]);
