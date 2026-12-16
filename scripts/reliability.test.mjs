@@ -154,3 +154,24 @@ test('3D HTML markers receive pointer events and dispatch every marker category'
  assert.match(css,/\.globe-map-symbol\s*\{[^}]*pointer-events:\s*auto/);
  assert.match(app,/\.onPointClick\(activateGlobePoint\)/);
 });
+
+test('2D and 3D marker actions survive missing or failing analytics',async()=>{
+ const {readFile}=await import('node:fs/promises');const vm=await import('node:vm');
+ const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
+ const globeFn=app.match(/^function activateGlobePoint\([\s\S]*?^\}/m)?.[0];
+ const mapFn=app.match(/^function reconcilePins\([\s\S]*?^\}/m)?.[0];
+ assert.ok(globeFn);assert.ok(mapFn);
+ for(const mode of ['missing','working','throws']){
+  const events=[],opened=[];let click;
+  const ctx=vm.createContext({selectEvent:id=>opened.push(id),map:{},compactMap:{matches:true},
+   L:{marker:()=>({addTo(){return this},on(name,handler){assert.equal(name,'click');click=handler;}})}});
+  if(mode!=='missing')ctx.smnmTrack=name=>{events.push(name);if(mode==='throws')throw new Error('analytics unavailable');};
+  vm.runInContext(globeFn+'\n'+mapFn,ctx);
+  vm.runInContext("activateGlobePoint({eventId:'3D'})",ctx);
+  ctx.open2D=()=>opened.push('2D');
+  vm.runInContext("reconcilePins(new Map(),[{key:'m',lat:0,lon:0,action:open2D}])",ctx);
+  click();
+  assert.deepEqual(opened,['3D','2D'],mode);
+  assert.deepEqual(events,mode==='missing'?[]:['globe_marker','map_marker'],mode);
+ }
+});
