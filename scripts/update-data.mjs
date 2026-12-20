@@ -1,4 +1,5 @@
 import '../integrity.js';
+import { collectEditorialNews } from './editorial-news.mjs';
 import { selectTemperature, usableTemperature, FALLBACK_MAX_AGE_MS } from './temperature-policy.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { loadBrazilNews } from './brazil-news.mjs';
@@ -256,6 +257,7 @@ async function loadTemperatureGrid() {
 }
 
 const mediaFeedsTask = collectMediaFeeds();
+const editorialTask = collectEditorialNews(url=>get(url,true),parseNews);
 const issPhotoTask = loadIssPhotos().then(photos=>({photos,status:'fulfilled'})).catch(error=>{console.warn('NASA photo gallery:',error.message);return {photos:[],status:'rejected'};});
 const brazilNewsTask = loadBrazilNews(async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/rss+xml,text/xml', 'User-Agent': 'SeuMundoMonitor/3.0 GitHub Actions' } });
@@ -356,7 +358,10 @@ const issPhotoData = await issPhotoTask;
 events=[...new Map(events.filter(e=>SmnmIntegrity.event(e)).map(e=>[e.id,{...e,timestamp:utcTimestamp(e.timestamp)}])).values()];
 const eventCoverage = Object.fromEntries(events.map(event=>[event.id,{videos:matchEventCoverage(event,mediaFeeds.videos),reports:matchEventCoverage(event,mediaFeeds.news)}]).filter(([,row])=>row.videos.length||row.reports.length));
 const issPosition=iss.status==='fulfilled'?{lat:iss.value.latitude,lon:iss.value.longitude,altitude:iss.value.altitude,velocity:iss.value.velocity,timestamp:utcTimestamp(number(iss.value.timestamp)===null?null:number(iss.value.timestamp)*1000)}:null;
+const editorial = await editorialTask;
 const snapshot = {
+  editorialNews: editorial.articles,
+  editorialNewsSources: editorial.status,
   issPhotos: issPhotoData.photos,
   issPhotoStatus: issPhotoData.status,
   brazilCityHighlights: cityHighlights,

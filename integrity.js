@@ -43,9 +43,10 @@ const fallbackEvents=(source,snapshot,previous,now=Date.now())=>{
 function bulletin(raw, now=Date.now()){
  if(!raw||!Array.isArray(raw.events)||!recent(raw.generatedAt,86400000,now))return null;
  const fresh=recent(raw.generatedAt,45*60000,now);
- const out=fresh?{...raw}:{generatedAt:raw.generatedAt,events:[],newsOnly:true};
- for(const key of ['news','conflictNews','brazilNews']){
+ const out=fresh?{...raw}:{generatedAt:raw.generatedAt,events:[],newsOnly:true,editorialNewsSources:raw.editorialNewsSources};
+ for(const key of ['news','conflictNews','brazilNews','editorialNews']){
   out[key]=(Array.isArray(raw[key])?raw[key]:[]).filter(a=>{
+   if(key==='editorialNews'&&!['science','technology','economy','initiatives'].includes(a?.editorialTopic))return false;
    const at=timestamp(a?.seendate||a?.published);
    return typeof a?.title==='string'&&a.title.trim()&&http(a.url)&&at&&recent(at,86400000,now)&&Date.parse(at)<=now;
   });

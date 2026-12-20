@@ -24,7 +24,7 @@ async function json(file) {
 async function validateRequiredFiles() {
   const required = [
     'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png','mobile-plans.js','mobile-plans.css','adaptive.css',
-    'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
+    'citizen.css', 'citizen.js', 'scripts/editorial-news.mjs', 'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'data/snapshot.json', 'data/admin1.json', 'assets/earth-night.jpg',
     'assets/earth-topology.png', 'scripts/update-data.mjs', 'scripts/update-temperature.py'
   ];
@@ -193,6 +193,14 @@ async function validateSnapshot() {
     assert(/^https?:\/\//i.test(article.url || ''), `snapshot.news[${index}]: URL inválida`);
     assert(validDate(article.seendate), `snapshot.news[${index}]: horário inválido`);
   }
+  if(snapshot.editorialNews !== undefined || requireGeneratedSnapshot){
+    assert(Array.isArray(snapshot.editorialNews), 'snapshot: manchetes temáticas inválidas');
+    for(const a of snapshot.editorialNews || []){
+      assert(['science','technology','economy','initiatives'].includes(a.editorialTopic) && supportedLanguages.includes(a.language) && /^https?:\/\//i.test(a.url||'') && validDate(a.seendate), 'snapshot: metadados editoriais inválidos');
+      assert(!('lat' in a) && !('lon' in a), 'notícias temáticas não devem inventar coordenadas');
+    }
+    for(const topic of ['science','technology','economy','initiatives'])for(const lang of supportedLanguages)assert(['fulfilled','rejected'].includes(snapshot.editorialNewsSources?.[topic+':'+lang]),'snapshot: status temático ausente');
+  }
   if (requireGeneratedSnapshot || snapshot.brazilNews !== undefined) {
     assert(Array.isArray(snapshot.brazilNews), 'snapshot: notícias brasileiras ausentes ou inválidas');
     const counts = {};
@@ -242,7 +250,7 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'mobile-plans.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
+validateJavaScriptSyntax(['citizen.js', 'scripts/editorial-news.mjs', 'integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'mobile-plans.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();

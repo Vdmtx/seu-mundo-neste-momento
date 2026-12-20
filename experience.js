@@ -131,6 +131,7 @@ function readExperienceSpeech(button,status,text,lang,label){
 function initExperience(){
  let saved;try{saved=localStorage.getItem('smnm-experience-mode');}catch{}
  setExperienceMode(saved,false);
+ if(citizenMode()){state.showTemperature=false;state.showSatellite=false;$('#temperature-toggle').checked=false;$('#satellite-toggle').checked=false;}
  $('#citizen-mode').onclick=()=>setExperienceMode('citizen');
  $('#advanced-mode').onclick=()=>setExperienceMode('advanced');
  // A new citizen-mode visitor sees news by region without having to discover a technical layer.

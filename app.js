@@ -1109,7 +1109,7 @@ function showAlertGroup(group){
 }
 function visibleAlertGroups(events){
  const z=map.getZoom(),center=map.getCenter().lng,size=map.getSize();
- const cell=state.lightMap?58:compactMap.matches?46:32;
+ const cell=citizenMode()&&z<=3?72:state.lightMap?58:compactMap.matches?46:32;
  const bounds=map.getPixelBounds(),groups=new Map(),padding=cell;
  for(const event of events){
   const lon=event.lon+360*Math.round((center-event.lon)/360);
