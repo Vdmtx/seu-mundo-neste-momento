@@ -27,7 +27,7 @@ mapfile -t classes < <(find "$out/classes" -name '*.class' | sort)
 "$tools/d8" --min-api 23 --lib "$jar" --output "$out/dex" "${classes[@]}"
 (cd "$out/dex" && zip -q -u "$out/unsigned.apk" classes.dex)
 "$tools/zipalign" -f 4 "$out/unsigned.apk" "$out/aligned.apk"
-apk="$out/SMNM-Android-Piloto-0.1.2.apk"
+apk="$out/SMNM-Android-Piloto-0.1.3.apk"
 "$tools/apksigner" sign --ks "$SMNM_SIGNING_KEY" --ks-key-alias smnm-pilot --ks-pass env:SMNM_SIGNING_PASSWORD --out "$apk" "$out/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 "$tools/zipalign" -c 4 "$apk"

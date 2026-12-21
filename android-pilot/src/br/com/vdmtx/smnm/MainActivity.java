@@ -2,6 +2,9 @@ package br.com.vdmtx.smnm;
 
 import android.app.*;
 import android.os.Bundle;
+import java.io.OutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.net.Uri;
@@ -26,13 +29,20 @@ public final class MainActivity extends Activity {
     TextView status, stats, coverage;
     ThermalLegend legend;
     List<WorldData.Event> visibleEventTypes=new ArrayList<>();
-    Button mode,show,near,options;
+    Button mode,show,near,options,globeSwitch;
+    LinearLayout expertBar;
+    FrameLayout viewport;
     WorldMap map;
+    NativeGlobe globe;
+    boolean globeActive;
+    static final int SAVE_EVENT=603;
+    String pendingExport;
     boolean expert,showEvents=true,temperature=true,important=false,refreshing=false;
     String network="Abrindo os dados salvos…", eventInfo="Abrindo arquivo…";
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        if(state!=null){expert=state.getBoolean("expert");showEvents=state.getBoolean("pins",true);temperature=state.getBoolean("temp",true);pendingExport=state.getString("pendingExport");}
         getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(12),dp(6),dp(10),dp(6));heading.setBackgroundColor(NAVY);
@@ -47,14 +57,25 @@ public final class MainActivity extends Activity {
         LinearLayout actions=row();actions.setPadding(dp(8),dp(5),dp(8),dp(4));
         mode=button("Cidadão ▾",false);mode.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Escolher modo")
             .setSingleChoiceItems(new String[]{"Cidadão","Especialista"},expert?1:0,(d,i)->{
-                boolean next=i==1;if(next!=expert){expert=next;showEvents=true;}d.dismiss();sync();
+                boolean next=i==1;
+                if(next!=expert){expert=next;showEvents=true;important=false;kinds=EnumSet.allOf(WorldData.Kind.class);
+                    if(!expert)setGlobe(false);
+                    map.overview();
+                }d.dismiss();sync();
             }).setNegativeButton("Cancelar",null).show());
         show=button("Ocorrências",true);show.setOnClickListener(v->showList(filtered(),"Ocorrências",null));
         near=button("Meu entorno",false);near.setOnClickListener(v->chooseCity());
         for(Button b:new Button[]{mode,show,near}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),b==show?1.24f:1f);lp.setMargins(dp(2),0,dp(2),0);actions.addView(b,lp);}
         root.addView(actions);
         status=line("",11,MUTED,true);status.setPadding(dp(12),dp(4),dp(12),dp(5));status.setMaxLines(2);status.setBackgroundColor(SOFT);root.addView(status);
-        map=new WorldMap(this);root.addView(map,new LinearLayout.LayoutParams(FILL,0,1));
+        expertBar=row();expertBar.setPadding(dp(12),0,dp(9),0);expertBar.setBackgroundColor(WHITE);
+        TextView demo=line("ESPECIALISTA · DEMO",10,BLUE,true);demo.setLetterSpacing(.055f);
+        expertBar.addView(demo,new LinearLayout.LayoutParams(0,WRAP,1));
+        globeSwitch=button("Globo 3D",false);globeSwitch.setOnClickListener(v->setGlobe(!globeActive));
+        expertBar.addView(globeSwitch,new LinearLayout.LayoutParams(WRAP,dp(44)));root.addView(expertBar);
+        viewport=new FrameLayout(this);map=new WorldMap(this);viewport.addView(map,new FrameLayout.LayoutParams(FILL,FILL));
+        root.addView(viewport,new LinearLayout.LayoutParams(FILL,0,1));
+        if(expert)map.overview();
         LinearLayout feet=row();feet.setPadding(dp(12),dp(2),dp(10),dp(2));
         LinearLayout met=new LinearLayout(this);met.setOrientation(LinearLayout.VERTICAL);
         stats=line("",13,INK,true);coverage=line("",10,MUTED,false);coverage.setMaxLines(2);
@@ -111,7 +132,24 @@ public final class MainActivity extends Activity {
             p.setTextAlign(Paint.Align.RIGHT);c.drawText("+40 °C",band.right,dp(22),p);p.setShader(old);
         }
     }
-    @Override public void onDestroy(){workers.shutdownNow();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);out.putBoolean("expert",expert);out.putBoolean("pins",showEvents);
+        out.putBoolean("temp",temperature);out.putString("pendingExport",pendingExport);
+    }
+    @Override public void onDestroy(){if(globe!=null)globe.stop();workers.shutdownNow();super.onDestroy();}
+    void setGlobe(boolean on){
+        globeActive=on&&expert;
+        if(globeActive && globe==null){
+            globe=new NativeGlobe(this,rows->{if(rows.size()==1)eventCard(rows.get(0));else showList(rows,"Ocorrências neste ponto",null);});
+            viewport.addView(globe,new FrameLayout.LayoutParams(FILL,FILL));
+        }
+        map.setVisibility(globeActive?View.GONE:View.VISIBLE);
+        if(globe!=null){globe.setVisibility(globeActive?View.VISIBLE:View.GONE);if(globeActive)globe.requestFrame();}
+        sync();
+    }
+    void focusOn(double lat,double lon){
+        if(globeActive&&globe!=null)globe.camera((float)lat,(float)lon,1.65f);else map.focus(lat,lon,5);
+    }
     void refresh(){
         if(refreshing||workers.isShutdown())return;
         refreshing=true;network="Buscando atualizações…";sync();
@@ -157,7 +195,10 @@ public final class MainActivity extends Activity {
         options.setText(expert?"Filtros e camadas":"Camadas");
         String t=thermal==null?"Temperatura indisponível":"NOAA GFS · "+WorldData.date(thermal.date)+(System.currentTimeMillis()-thermal.date>10*WorldData.HOUR?" · leitura antiga":"");
         status.setText(t+(network.isEmpty()?"":"\n"+network));
+        expertBar.setVisibility(expert?View.VISIBLE:View.GONE);
+        globeSwitch.setText(globeActive?"Mapa 2D":"Globo 3D");
         visibleEventTypes=showEvents?filtered():Collections.emptyList();
+        if(globeActive&&globe!=null)globe.setData(map.land,thermal,temperature,visibleEventTypes);
         stats.setText(showEvents?visibleEventTypes.size()+" ocorrências na seleção":temperature?"Temperatura global":"Mapa global · 2D");
         coverage.setText(showEvents?eventInfo:temperature?"Toque no mapa para consultar":"Ative uma camada para explorar.");
         legend.setVisibility(temperature?View.VISIBLE:View.GONE);
@@ -198,7 +239,7 @@ public final class MainActivity extends Activity {
                 prompt.setText(key.length()<2?"Digite pelo menos duas letras.":labels.isEmpty()?"Nenhum município encontrado.":"Selecione uma cidade. A localização não é solicitada.");
             }
         });
-        results.setOnItemClickListener((p,v,i,id)->{WorldData.City c=matched.get(i);dialog.dismiss();map.focus(c.lat,c.lon,5);
+        results.setOnItemClickListener((p,v,i,id)->{WorldData.City c=matched.get(i);dialog.dismiss();focusOn(c.lat,c.lon);
             showNear(c);
         });
         dialog.show();
@@ -215,7 +256,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(title).setNegativeButton("Fechar",null);
         if(rows.isEmpty()){b.setMessage((message==null?eventInfo:message)+"\n\nNenhum registro nas fontes disponíveis. Isso não é uma confirmação de ausência de risco.").show();return;}
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),0,dp(12),0);
-        TextView intro=line(message==null?eventInfo:message,13,MUTED,false);intro.setPadding(dp(4),dp(6),dp(4),dp(8));box.addView(intro);
+        TextView intro=line((message==null?eventInfo:message)+"\n"+(expert?"Toque num registro para ver a fonte e baixar a ficha.":"Toque num registro para abrir a ficha."),13,MUTED,false);intro.setPadding(dp(4),dp(6),dp(4),dp(8));box.addView(intro);
         ListView list=new ListView(this);box.addView(list,new LinearLayout.LayoutParams(FILL,dp(260)));
         int count=Math.min(100,rows.size());String[] display=new String[count];
         for(int i=0;i<count;i++){WorldData.Event e=rows.get(i);display[i]=e.kind.label+" · "+e.location+"\n"+e.source+" · "+WorldData.date(e.date)+(e.active()?"":" · arquivo");}
@@ -230,8 +271,13 @@ public final class MainActivity extends Activity {
         TextView info=line(e.location+"\n"+WorldData.date(e.date)+(e.active()?"":" · registro de arquivo"),14,INK,true);info.setPadding(0,dp(5),0,dp(7));card.addView(info);
         if(!e.summary.trim().isEmpty()){TextView desc=line(e.summary,13,MUTED,false);desc.setPadding(0,0,0,dp(8));card.addView(desc);}
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(e.title).setView(scrolling).setNegativeButton("Fechar",null)
-            .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;map.focus(e.lat,e.lon,5);sync();}).create();
+            .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;focusOn(e.lat,e.lon);sync();}).create();
         List<SourceLinks.Target> links=SourceLinks.forEvent(e.id,e.source,e.url);
+        if(expert){
+            Button download=button("Baixar ficha (.txt)",true);download.setMinHeight(dp(46));
+            LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(FILL,WRAP);dl.bottomMargin=dp(10);
+            card.addView(download,dl);download.setOnClickListener(v->saveEvent(e,links));
+        }
         TextView hints=line(links.isEmpty()?"Não há página legível disponível nesta fonte. Os dados estão resumidos nesta ficha.":"FONTES DO REGISTRO",11,MUTED,true);card.addView(hints);
         for(SourceLinks.Target t:links){
             Button open=button(t.label+"  ↗",true);open.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);open.setPadding(dp(12),dp(2),dp(8),dp(2));
@@ -241,6 +287,30 @@ public final class MainActivity extends Activity {
             card.addView(copy,new LinearLayout.LayoutParams(WRAP,dp(44)));
         }
         dialog.show();
+    }
+    void saveEvent(WorldData.Event event,List<SourceLinks.Target> links){
+        pendingExport=EventExport.text(event.title,event.location,event.source,WorldData.date(event.date),event.kind.label,
+            event.summary,event.lat,event.lon,links.isEmpty()?null:links.get(0).url,!event.active());
+        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("text/plain");
+        save.putExtra(Intent.EXTRA_TITLE,EventExport.fileName(event.id));
+        try{startActivityForResult(save,SAVE_EVENT);}
+        catch(ActivityNotFoundException e){pendingExport=null;Toast.makeText(this,"O aparelho não tem um seletor de arquivos.",Toast.LENGTH_LONG).show();}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=SAVE_EVENT)return;
+        String saved=pendingExport;pendingExport=null;
+        if(result!=RESULT_OK||data==null||data.getData()==null||saved==null)return;
+        Uri chosen=data.getData();
+        workers.execute(()->{
+            boolean done=false;
+            try(OutputStream out=getContentResolver().openOutputStream(chosen,"wt")){
+                if(out==null)throw new IOException("Destino inacessível");
+                out.write(saved.getBytes(StandardCharsets.UTF_8));out.flush();done=true;
+            }catch(Exception e){android.util.Log.w("SMNM","Falha ao gravar a ficha",e);done=false;}
+            boolean ok=done; runOnUiThread(()->{if(!isDestroyed())Toast.makeText(this,ok?"Ficha salva":"Não foi possível salvar a ficha",Toast.LENGTH_LONG).show();});
+        });
     }
     void openSource(SourceLinks.Target target,Button button){
         if(SourceLinks.readable(target.url)==null||workers.isShutdown())return;
@@ -279,7 +349,7 @@ public final class MainActivity extends Activity {
         final PinIndex<WorldData.Event> index=new PinIndex<>(dp(32));
         final Path icon=new Path();
         float centerX=-18,centerY=-10,zoom=1,pointerX,pointerY,prevX,prevY;
-        boolean moved;
+        boolean moved,fullWorld;
         final ScaleGestureDetector scale;
         WorldMap(Context ctx){
             super(ctx);setFocusable(true);setClickable(true);setContentDescription("Mapa 2D. Use dois dedos para ampliar. Use Meu entorno para buscar por cidade.");
@@ -290,7 +360,8 @@ public final class MainActivity extends Activity {
             });
         }
         void focus(double lat,double lon,float z){centerX=(float)lon;centerY=(float)-lat;zoom=z;clipCenter();invalidate();}
-        float unit(){return Math.max(getWidth()/360f,getHeight()/180f)*zoom;}
+        void overview(){fullWorld=expert;centerX=expert?0:-18;centerY=expert?0:-10;zoom=1;clipCenter();invalidate();}
+        float unit(){float w=getWidth()/360f,h=getHeight()/180f;return (fullWorld?Math.min(w,h):Math.max(w,h))*zoom;}
         float wrap(float v){return (v+540)%360-180;}
         void clipCenter(){
             centerX=wrap(centerX);

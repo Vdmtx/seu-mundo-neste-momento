@@ -1,1 +1,1 @@
-f9c40e15f6a3fe943136028e73041214ed0a15c4c91b41cfe20280088e696724  SMNM-Android-Piloto-0.1.2.apk
+160ba3adfbb7c1e02b5fabe69f8dac19c02a85f438b3bbb3d495209e728ef3e5  SMNM-Android-Piloto-0.1.3.apk
