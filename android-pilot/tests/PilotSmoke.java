@@ -3,11 +3,20 @@ import java.util.*;
 final class PilotSmoke {
     static void require(boolean ok,String title){if(!ok)throw new AssertionError(title);System.out.println("OK: "+title);}
     public static void main(String[] args){
-        List<SourceLinks.Target> links=SourceLinks.forEvent("usgs-us7000u7kb","USGS","https://unrelated.example/story");
-        require(links.size()==2&&links.get(0).url.endsWith("/us7000u7kb/executive")&&links.get(1).url.endsWith("/us7000u7kb.geojson"),"USGS preserves the event ID on both official routes");
+        List<SourceLinks.Target> links=SourceLinks.forEvent("usgs-us7000u7hy","USGS","https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us7000u7hy.geojson");
+        require(links.size()==1&&links.get(0).url.endsWith("/us7000u7hy/executive"),"Banda Sea reproducer only offers the readable USGS event page");
         links=SourceLinks.forEvent("eonet-EONET_27088","NASA EONET","https://www.metoc.navy.mil/jtwc/products/sh0727.tcw");
-        require(links.size()==2&&links.get(0).url.equals("https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27088"),"NASA record remains available independently of the linked partner");
+        require(links.isEmpty(),"NASA feeds and downloadable bulletins do not become browser actions");
+        require(SourceLinks.forEvent("eonet-EONET_27010","NASA EONET","https://volcano.si.edu/volcano.cfm?vn=267020").size()==1,
+                "Readable cited publisher pages are retained");
         require(SourceLinks.forEvent("gdacs-1","GDACS","https://www.gdacs.org/report.aspx?eventid=1").size()==1,"GDACS report stays on the original event path");
+        require(SourceLinks.readable("https://eonet.gsfc.nasa.gov/api/v3/events/EONET_27088")==null
+            && SourceLinks.readable("https://usicecenter.gov/pub/Iceberg_Tabular.csv")==null
+            && !SourceLinks.pageContent("text/html",null,"{\"id\":\"json-as-html\"}")
+            && !SourceLinks.pageContent("application/json",null,"{\"id\":1}")
+            && !SourceLinks.pageContent("text/html","attachment; filename=\"data.html\"","<html>")
+            && SourceLinks.pageContent("text/html; charset=utf-8",null,"<!DOCTYPE html><html>"),
+            "Raw URLs, JSON payloads and attachments cannot pass the web page check");
         require(SourceLinks.official("https://earthquake.usgs.gov@evil.invalid/a")==null
                 && SourceLinks.official("https://volcano.si.edu.evil.invalid/a")==null
                 && SourceLinks.official("http://earthquake.usgs.gov/a")==null

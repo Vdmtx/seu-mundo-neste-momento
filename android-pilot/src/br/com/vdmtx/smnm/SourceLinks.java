@@ -3,11 +3,13 @@ package br.com.vdmtx.smnm;
 import java.net.URI;
 import java.net.HttpURLConnection;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 final class SourceLinks {
     static final String USGS="https://earthquake.usgs.gov";
-    static final String NASA="https://eonet.gsfc.nasa.gov";
+    static final int NOT_A_PAGE=-2;
     static final Set<String> APPROVED=new HashSet<>(Arrays.asList(
         "earthquake.usgs.gov","eonet.gsfc.nasa.gov","www.gdacs.org","gdacs.org",
         "irwin.doi.gov","volcano.si.edu","www.metoc.navy.mil","usicecenter.gov",
@@ -25,8 +27,27 @@ final class SourceLinks {
             return u;
         }catch(Exception e){return null;}
     }
+    static URI readable(String raw){
+        URI u=official(raw);
+        if(u==null)return null;
+        String p=u.getPath().toLowerCase(Locale.ROOT);
+        if(p.startsWith("/api/")||p.startsWith("/earthquakes/feed/")||p.startsWith("/fdsnws/")
+            ||p.matches(".*\\.(?:json|geojson|rss|atom|xml|csv|txt|tcw|ascat|zip|kml|nc|grib2)(?:/.*)?$")
+            ||p.contains("/api/")||p.contains("/rss/"))return null;
+        return u;
+    }
+    static boolean pageContent(String type,String attachment,String prefix){
+        if(type==null)return false;
+        String media=type.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        if(!media.equals("text/html")&&!media.equals("application/xhtml+xml"))return false;
+        if(attachment!=null&&attachment.toLowerCase(Locale.ROOT).contains("attachment"))return false;
+        String start=prefix.replace("\uFEFF","").trim().toLowerCase(Locale.ROOT);
+        return start.startsWith("<!doctype html")||start.startsWith("<html")||start.startsWith("<!--")
+            ||(media.equals("application/xhtml+xml")&&start.startsWith("<?xml")&&start.contains("<html"));
+    }
     static int probe(String target)throws IOException{
-        URI u=official(target);
+        URI u=readable(target);
+        if(u==null)return NOT_A_PAGE;
         long deadline=System.nanoTime()+5_000_000_000L;
         for(int i=0;i<3&&u!=null;i++){
             int budget=(int)((deadline-System.nanoTime())/1_000_000L);if(budget<=0)break;
@@ -34,14 +55,21 @@ final class SourceLinks {
             con.setConnectTimeout(Math.max(1,Math.min(2400,budget)));
             con.setReadTimeout(Math.max(1,Math.min(2400,budget)));
             con.setInstanceFollowRedirects(false);
-            con.setRequestProperty("User-Agent","SMNM-Android-Pilot/0.1.1");
+            con.setRequestProperty("User-Agent","SMNM-Android-Pilot/0.1.2");
+            con.setRequestProperty("Accept","text/html, application/xhtml+xml");
             try{
                 int status=con.getResponseCode();
                 if(status>=300&&status<400){
                     String location=con.getHeaderField("Location");
                     if(location==null)return status;
-                    try{u=official(u.resolve(location).toString());}catch(IllegalArgumentException e){return status;}
-                    if(u==null)return status;
+                    try{u=readable(u.resolve(location).toString());}catch(IllegalArgumentException e){return NOT_A_PAGE;}
+                    if(u==null)return NOT_A_PAGE;
+                }else if(status>=200&&status<300){
+                    try(InputStream stream=con.getInputStream()){
+                        byte[] first=new byte[256];int n=stream.read(first);
+                        String prefix=n>0?new String(first,0,n,StandardCharsets.UTF_8):"";
+                        return pageContent(con.getContentType(),con.getHeaderField("Content-Disposition"),prefix)?status:NOT_A_PAGE;
+                    }
                 }else return status;
             }finally{con.disconnect();}
         }
@@ -49,20 +77,12 @@ final class SourceLinks {
     }
     static List<Target> forEvent(String id,String source,String raw){
         List<Target> items=new ArrayList<>();
-        id=id==null?"":id;source=source==null?"":source;URI url=official(raw);
-        String sourceId;
+        id=id==null?"":id;source=source==null?"":source;URI url=readable(raw);
         if(source.equalsIgnoreCase("USGS") && id.matches("(?i)usgs-[a-z0-9]{3,40}")){
-            sourceId=id.substring(5);
-            items.add(new Target("USGS · página do terremoto",USGS+"/earthquakes/eventpage/"+sourceId+"/executive"));
-            items.add(new Target("USGS · registro técnico (JSON)",USGS+"/earthquakes/feed/v1.0/detail/"+sourceId+".geojson"));
-        }else if(source.equalsIgnoreCase("NASA EONET") && id.matches("(?i)eonet-EONET_[0-9]+")){
-            sourceId=id.substring(6).toUpperCase(Locale.ROOT);
-            items.add(new Target("NASA EONET · registro técnico",NASA+"/api/v3/events/"+sourceId));
-            if(url!=null && !url.getHost().equalsIgnoreCase("eonet.gsfc.nasa.gov")){
-                items.add(new Target("Fonte citada pela NASA · "+url.getHost(),url.toASCIIString()));
-            }
+            items.add(new Target("USGS · página do terremoto",USGS+"/earthquakes/eventpage/"+id.substring(5)+"/executive"));
         }else if(url!=null){
-            items.add(new Target("Abrir fonte · "+url.getHost(),url.toASCIIString()));
+            String prefix=source.equalsIgnoreCase("NASA EONET")?"Fonte citada pela NASA · ":"Abrir fonte · ";
+            items.add(new Target(prefix+url.getHost(),url.toASCIIString()));
         }
         return items;
     }

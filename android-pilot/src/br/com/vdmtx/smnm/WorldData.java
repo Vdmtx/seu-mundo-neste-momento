@@ -129,9 +129,13 @@ final class WorldData {
             double lat=a.optDouble(1),lon=a.optDouble(0),mag=p.optDouble("mag");
             long date=p.optLong("time");
             if(!coordinate(lat,lon)||Double.isNaN(mag)||date<=0||date>System.currentTimeMillis()+HOUR)continue;
-            out.add(new Event("usgs-"+e.optString("id"),String.format(Locale.forLanguageTag("pt-BR"),"Terremoto M %.1f",mag),p.optString("place"),"Magnitude informada pelo USGS.", "USGS",p.optString("url"),mag>=7?"critical":mag>=6?"high":"medium",date,lat,lon,Kind.EARTHQUAKE));
+            out.add(new Event("usgs-"+e.optString("id"),String.format(Locale.forLanguageTag("pt-BR"),"Terremoto M %.1f",mag),p.optString("place"), depth(a.optDouble(2)), "USGS",p.optString("url"),mag>=7?"critical":mag>=6?"high":"medium",date,lat,lon,Kind.EARTHQUAKE));
         }
         if(rows.length()>0&&out.isEmpty())throw new JSONException("Dados USGS inválidos");return out;
+    }
+    static String depth(double km){
+        if(Double.isNaN(km)||Double.isInfinite(km))return "Magnitude informada pelo USGS.";
+        return String.format(Locale.forLanguageTag("pt-BR"),"Profundidade estimada pelo USGS: %.1f km.",km);
     }
     static List<Event> eonet(JSONObject j)throws JSONException {
         List<Event> out=new ArrayList<>();JSONArray rows=j.getJSONArray("events");
@@ -146,7 +150,7 @@ final class WorldData {
             JSONArray sources=e.optJSONArray("sources");
             if(sources!=null)for(int n=0;n<sources.length();n++){
                 JSONObject entry=sources.optJSONObject(n);
-                if(entry!=null && SourceLinks.official(entry.optString("url"))!=null){link=entry.optString("url");break;}
+                if(entry!=null && SourceLinks.readable(entry.optString("url"))!=null){link=entry.optString("url");break;}
             }
             out.add(new Event("eonet-"+e.optString("id"),k.label,e.optString("title"),"Último ponto informado pela NASA EONET.", "NASA EONET",link,"medium",date,lat,lon,k));
         }

@@ -232,7 +232,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(e.title).setView(scrolling).setNegativeButton("Fechar",null)
             .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;map.focus(e.lat,e.lon,5);sync();}).create();
         List<SourceLinks.Target> links=SourceLinks.forEvent(e.id,e.source,e.url);
-        TextView hints=line(links.isEmpty()?"Nenhum link oficial disponível para este registro.":"FONTES DO REGISTRO",11,MUTED,true);card.addView(hints);
+        TextView hints=line(links.isEmpty()?"Não há página legível disponível nesta fonte. Os dados estão resumidos nesta ficha.":"FONTES DO REGISTRO",11,MUTED,true);card.addView(hints);
         for(SourceLinks.Target t:links){
             Button open=button(t.label+"  ↗",true);open.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);open.setPadding(dp(12),dp(2),dp(8),dp(2));
             LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(FILL,WRAP);op.topMargin=dp(5);open.setMinHeight(dp(46));
@@ -243,7 +243,7 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
     void openSource(SourceLinks.Target target,Button button){
-        if(SourceLinks.official(target.url)==null||workers.isShutdown())return;
+        if(SourceLinks.readable(target.url)==null||workers.isShutdown())return;
         button.setEnabled(false);button.setText("Conferindo o link…");
         workers.execute(()->{
             int status=0;try{status=SourceLinks.probe(target.url);}catch(Exception ignored){}
@@ -252,17 +252,17 @@ public final class MainActivity extends Activity {
                 if(isDestroyed()||!button.isAttachedToWindow())return;
                 button.setEnabled(true);button.setText(target.label+"  ↗");
                 if(code>=200&&code<300){launchSource(target);return;}
-                String why=code==403?"A fonte bloqueou a consulta (403).":code==404||code==410?
+                String why=code==SourceLinks.NOT_A_PAGE?"A fonte retornou dados técnicos, não uma página de leitura. O app não abriu o navegador.":code==403?"A fonte bloqueou a consulta (403).":code==404||code==410?
                     "A fonte informou que o endereço não está mais disponível ("+code+").":code==0?
                     "A fonte não respondeu à consulta do app.":code>=300&&code<400?"A fonte redirecionou para um endereço que o app não pôde confirmar.":"A fonte respondeu com erro ("+code+").";
-                new AlertDialog.Builder(this).setTitle("Fonte não confirmada").setMessage(why+" A ficha continua disponível aqui.")
-                    .setPositiveButton("Tentar no navegador",(d,w)->launchSource(target))
-                    .setNeutralButton("Copiar link",(d,w)->copySource(target.url)).setNegativeButton("Voltar",null).show();
+                AlertDialog.Builder fallback=new AlertDialog.Builder(this).setTitle("Fonte não confirmada").setMessage(why+" A ficha continua disponível aqui.").setNegativeButton("Voltar",null);
+                if(code==403||code==0)fallback.setPositiveButton("Tentar no navegador",(d,w)->launchSource(target));
+                fallback.show();
             });
         });
     }
     void launchSource(SourceLinks.Target target){
-        if(SourceLinks.official(target.url)==null)return;
+        if(SourceLinks.readable(target.url)==null)return;
         try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(target.url)).addCategory(Intent.CATEGORY_BROWSABLE));}
         catch(ActivityNotFoundException|SecurityException ex){
             new AlertDialog.Builder(this).setTitle("Não foi possível abrir o navegador").setMessage(target.url).setPositiveButton("Copiar link",(d,w)->copySource(target.url)).setNegativeButton("Fechar",null).show();
