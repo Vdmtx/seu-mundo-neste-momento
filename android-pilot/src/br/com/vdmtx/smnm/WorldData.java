@@ -142,7 +142,13 @@ final class WorldData {
             JSONArray coord=loc.optJSONArray("coordinates");if(coord==null)continue;double lon=coord.optDouble(0),lat=coord.optDouble(1);long date=time(loc.optString("date"));
             if(!coordinate(lat,lon)||date<=0||date>System.currentTimeMillis()+HOUR)continue;
             Kind k=Kind.from(cat.optString("id"));
-            out.add(new Event("eonet-"+e.optString("id"),k.label,e.optString("title"),"Último ponto informado pela NASA EONET.", "NASA EONET",e.optString("link"),"medium",date,lat,lon,k));
+            String link=e.optString("link");
+            JSONArray sources=e.optJSONArray("sources");
+            if(sources!=null)for(int n=0;n<sources.length();n++){
+                JSONObject entry=sources.optJSONObject(n);
+                if(entry!=null && SourceLinks.official(entry.optString("url"))!=null){link=entry.optString("url");break;}
+            }
+            out.add(new Event("eonet-"+e.optString("id"),k.label,e.optString("title"),"Último ponto informado pela NASA EONET.", "NASA EONET",link,"medium",date,lat,lon,k));
         }
         return out;
     }

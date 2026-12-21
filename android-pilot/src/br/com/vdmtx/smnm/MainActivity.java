@@ -15,42 +15,53 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    static final int NAVY=0xff10233c, INK=0xff183349, BLUE=0xff185d68, BG=0xffeef3f8, MUTED=0xff44596b, WHITE=0xffffffff;
+    static final int NAVY=0xff11273b, INK=0xff183349, BLUE=0xff126562, BG=0xfff6f9fb, MUTED=0xff465e70, WHITE=0xffffffff;
+    static final int AQUA=0xff9fe9da, BORDER=0xffd7e3eb, SOFT=0xffe7f2f6;
     static final int WRAP=-2,FILL=-1;
     final ExecutorService workers=Executors.newFixedThreadPool(3);
     List<WorldData.Event> events=new ArrayList<>();
     List<WorldData.City> cities=new ArrayList<>();
     EnumSet<WorldData.Kind> kinds=EnumSet.allOf(WorldData.Kind.class);
     WorldData.Thermal thermal;
-    TextView status, stats, legend;
+    TextView status, stats, coverage;
+    ThermalLegend legend;
+    List<WorldData.Event> visibleEventTypes=new ArrayList<>();
     Button mode,show,near,options;
     WorldMap map;
-    boolean expert,showEvents,temperature=true,important=false,refreshing=false;
+    boolean expert,showEvents=true,temperature=true,important=false,refreshing=false;
     String network="Abrindo os dados salvos…", eventInfo="Abrindo arquivo…";
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
-        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(14),dp(8),dp(8),dp(8));heading.setBackgroundColor(NAVY);
-        LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-        TextView brand=line("SMNM",23,WHITE,true),sub=line("SEU MUNDO NESTE MOMENTO",9,0xffb7e6df,true);
+        LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(dp(12),dp(6),dp(10),dp(6));heading.setBackgroundColor(NAVY);
+        ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("smnm_icon","drawable",getPackageName()));
+        heading.addView(logo,new LinearLayout.LayoutParams(dp(43),dp(43)));
+        LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);titles.setPadding(dp(8),0,dp(4),0);
+        TextView brand=line("SMNM",21,WHITE,true),sub=line("SEU MUNDO NESTE MOMENTO",9,AQUA,true);sub.setLetterSpacing(0.055f);
         titles.addView(brand);titles.addView(sub);heading.addView(titles,new LinearLayout.LayoutParams(0,WRAP,1));
-        Button reload=button("Atualizar",false);reload.setOnClickListener(v->refresh());heading.addView(reload,new LinearLayout.LayoutParams(WRAP,dp(44)));
+        Button reload=button("Atualizar",false);styleButton(reload,0xff204155,WHITE,0xff375b70);
+        reload.setOnClickListener(v->refresh());heading.addView(reload,new LinearLayout.LayoutParams(dp(81),dp(44)));
         root.addView(heading);
-        LinearLayout actions=row();
-        mode=button("Cidadão",false);mode.setOnClickListener(v->{expert=!expert;showEvents=expert;sync();});
-        show=button("Ver ocorrências",true);show.setOnClickListener(v->{if(!expert){showEvents=!showEvents;sync();}else showList(filtered(),"Ocorrências",null);});
+        LinearLayout actions=row();actions.setPadding(dp(8),dp(5),dp(8),dp(4));
+        mode=button("Cidadão ▾",false);mode.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Escolher modo")
+            .setSingleChoiceItems(new String[]{"Cidadão","Especialista"},expert?1:0,(d,i)->{
+                boolean next=i==1;if(next!=expert){expert=next;showEvents=true;}d.dismiss();sync();
+            }).setNegativeButton("Cancelar",null).show());
+        show=button("Ocorrências",true);show.setOnClickListener(v->showList(filtered(),"Ocorrências",null));
         near=button("Meu entorno",false);near.setOnClickListener(v->chooseCity());
-        for(Button b:new Button[]{mode,show,near}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);actions.addView(b,lp);}
+        for(Button b:new Button[]{mode,show,near}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),b==show?1.24f:1f);lp.setMargins(dp(2),0,dp(2),0);actions.addView(b,lp);}
         root.addView(actions);
-        status=line("",11,MUTED,false);status.setPadding(dp(12),0,dp(12),dp(4));status.setMaxLines(3);root.addView(status);
+        status=line("",11,MUTED,true);status.setPadding(dp(12),dp(4),dp(12),dp(5));status.setMaxLines(2);status.setBackgroundColor(SOFT);root.addView(status);
         map=new WorldMap(this);root.addView(map,new LinearLayout.LayoutParams(FILL,0,1));
-        LinearLayout feet=row();
-        stats=line("",12,INK,true);stats.setPadding(dp(6),0,0,0);feet.addView(stats,new LinearLayout.LayoutParams(0,WRAP,1));
+        LinearLayout feet=row();feet.setPadding(dp(12),dp(2),dp(10),dp(2));
+        LinearLayout met=new LinearLayout(this);met.setOrientation(LinearLayout.VERTICAL);
+        stats=line("",13,INK,true);coverage=line("",10,MUTED,false);coverage.setMaxLines(2);
+        met.addView(stats);met.addView(coverage);feet.addView(met,new LinearLayout.LayoutParams(0,WRAP,1));
         options=button("Camadas",false);options.setOnClickListener(v->settings());feet.addView(options,new LinearLayout.LayoutParams(WRAP,dp(44)));
         root.addView(feet);
-        legend=line("",11,MUTED,false);legend.setPadding(dp(12),0,dp(12),dp(7));root.addView(legend);
+        legend=new ThermalLegend(this);root.addView(legend,new LinearLayout.LayoutParams(FILL,dp(32)));
         setContentView(root);sync();
         workers.execute(()->{
             List<WorldData.City> ci=new ArrayList<>();List<Path> outlines=new ArrayList<>(); WorldData.Thermal t=null;
@@ -73,11 +84,32 @@ public final class MainActivity extends Activity {
     TextView line(String s,int sp,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(sp);v.setTextColor(color);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     LinearLayout row(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(4),dp(6),dp(4));return row;}
     Button button(String s,boolean filled){
-        Button b=new Button(this);b.setText(s);b.setTextSize(12);b.setAllCaps(false);b.setTextColor(filled?WHITE:INK);
-        b.setPadding(dp(4),0,dp(4),0);b.setMinWidth(0);b.setMinimumWidth(0);
-        GradientDrawable bg=new GradientDrawable();bg.setColor(filled?BLUE:WHITE);bg.setCornerRadius(dp(7));bg.setStroke(dp(1),0xffbccbd8);
+        Button b=new Button(this);b.setText(s);b.setTextSize(12);b.setAllCaps(false);
+        b.setPadding(dp(6),0,dp(6),0);b.setMinWidth(0);b.setMinimumWidth(0);b.setElevation(0);b.setStateListAnimator(null);
+        b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        styleButton(b,filled?BLUE:WHITE,filled?WHITE:INK,filled?BLUE:BORDER);return b;
+    }
+    void styleButton(Button b,int fill,int text,int stroke){
+        b.setTextColor(text);
+        GradientDrawable bg=new GradientDrawable();bg.setColor(fill);bg.setCornerRadius(dp(10));bg.setStroke(dp(1),stroke);
         b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x360b6992),bg,null));
-        return b;
+    }
+    final class ThermalLegend extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final RectF band=new RectF();
+        ThermalLegend(Context c){super(c);setContentDescription("Temperatura a dois metros: escala de menos 30 a mais 40 graus Celsius.");}
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+            band.set(dp(12),dp(3),Math.max(dp(13),w-dp(12)),dp(8));
+            p.setShader(new LinearGradient(band.left,0,band.right,0,new int[]{
+                WorldData.Thermal.tint(-30),WorldData.Thermal.tint(-15),WorldData.Thermal.tint(0),
+                WorldData.Thermal.tint(20),WorldData.Thermal.tint(30),WorldData.Thermal.tint(40)},new float[]{0,15/70f,30/70f,50/70f,60/70f,1},Shader.TileMode.CLAMP));
+        }
+        @Override protected void onDraw(Canvas c){
+            if(!temperature)return;
+            Shader old=p.getShader();p.setAlpha(255);c.drawRoundRect(band,dp(2),dp(2),p);
+            p.setShader(null);p.setColor(MUTED);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.LEFT);c.drawText("−30 °C",band.left,dp(22),p);
+            p.setTextAlign(Paint.Align.CENTER);c.drawText("Temperatura a 2 m",band.centerX(),dp(22),p);
+            p.setTextAlign(Paint.Align.RIGHT);c.drawText("+40 °C",band.right,dp(22),p);p.setShader(old);
+        }
     }
     @Override public void onDestroy(){workers.shutdownNow();super.onDestroy();}
     void refresh(){
@@ -120,13 +152,15 @@ public final class MainActivity extends Activity {
         });
     }
     void sync(){
-        mode.setText(expert?"Especialista":"Cidadão");mode.setContentDescription("Modo "+mode.getText()+". Toque para alternar.");
-        show.setText(expert?"Lista de eventos":showEvents?"Ocultar eventos":"Ver ocorrências");
+        mode.setText(expert?"Especialista ▾":"Cidadão ▾");mode.setContentDescription(expert?"Modo Especialista. Toque para escolher.":"Modo Cidadão. Toque para escolher.");
+        show.setText("Ocorrências");
         options.setText(expert?"Filtros e camadas":"Camadas");
         String t=thermal==null?"Temperatura indisponível":"NOAA GFS · "+WorldData.date(thermal.date)+(System.currentTimeMillis()-thermal.date>10*WorldData.HOUR?" · leitura antiga":"");
         status.setText(t+(network.isEmpty()?"":"\n"+network));
-        stats.setText(showEvents?filtered().size()+" registros · "+eventInfo:"Mapa de temperatura 2D");
-        legend.setText(temperature?"Temperatura estimada a 2 m: azul = frio · vermelho = quente":"Temperatura desligada");
+        visibleEventTypes=showEvents?filtered():Collections.emptyList();
+        stats.setText(showEvents?visibleEventTypes.size()+" ocorrências na seleção":temperature?"Temperatura global":"Mapa global · 2D");
+        coverage.setText(showEvents?eventInfo:temperature?"Toque no mapa para consultar":"Ative uma camada para explorar.");
+        legend.setVisibility(temperature?View.VISIBLE:View.GONE);
         map.invalidate();
     }
     List<WorldData.Event> filtered(){
@@ -135,11 +169,11 @@ public final class MainActivity extends Activity {
         return result;
     }
     void settings(){
-        String[] labels=expert?new String[]{"Temperatura NOAA","Só prioridade alta","Terremotos","Incêndios","Inundações","Tempestades","Vulcões","Outros"}:new String[]{"Temperatura NOAA"};
-        boolean[] b=new boolean[labels.length];b[0]=temperature;
-        if(expert){b[1]=important;for(WorldData.Kind k:WorldData.Kind.values())b[k.ordinal()+2]=kinds.contains(k);}
+        String[] labels=expert?new String[]{"Temperatura NOAA","Marcadores de ocorrências","Só prioridade alta","Terremotos","Incêndios","Inundações","Tempestades","Vulcões","Outros"}:new String[]{"Temperatura NOAA","Marcadores de ocorrências"};
+        boolean[] b=new boolean[labels.length];b[0]=temperature;b[1]=showEvents;
+        if(expert){b[2]=important;for(WorldData.Kind k:WorldData.Kind.values())b[k.ordinal()+3]=kinds.contains(k);}
         new AlertDialog.Builder(this).setTitle(expert?"Filtros e camadas":"Camadas do mapa").setMultiChoiceItems(labels,b,(dialog,i,on)->{
-            if(i==0)temperature=on;else if(i==1)important=on;else{WorldData.Kind k=WorldData.Kind.values()[i-2];if(on)kinds.add(k);else kinds.remove(k);}
+            if(i==0)temperature=on;else if(i==1)showEvents=on;else if(i==2)important=on;else{WorldData.Kind k=WorldData.Kind.values()[i-3];if(on)kinds.add(k);else kinds.remove(k);}
             sync();
         }).setPositiveButton("Fechar",null).show();
     }
@@ -189,26 +223,64 @@ public final class MainActivity extends Activity {
         AlertDialog dialog=b.setView(box).create();list.setOnItemClickListener((a,view,position,id)->{dialog.dismiss();eventCard(rows.get(position));});dialog.show();
     }
     void eventCard(WorldData.Event e){
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(e.title).setMessage(e.location+"\n"+e.source+" · "+WorldData.date(e.date)+(e.active()?"":" · registro de arquivo")+"\n\n"+e.summary).setNegativeButton("Fechar",null)
-            .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;map.focus(e.lat,e.lon,5);sync();});
-        Uri u=Uri.parse(e.url);
-        if("https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null)b.setPositiveButton("Fonte original",(d,w)->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(ActivityNotFoundException x){Toast.makeText(this,"Não há navegador para abrir a fonte.",Toast.LENGTH_SHORT).show();}
+        ScrollView scrolling=new ScrollView(this);LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(17),dp(8),dp(17),dp(12));scrolling.addView(card);
+        TextView stamp=line(e.kind.label.toUpperCase(Locale.forLanguageTag("pt-BR"))+"  ·  "+e.source,11,BLUE,true);
+        stamp.setLetterSpacing(.04f);card.addView(stamp);
+        TextView info=line(e.location+"\n"+WorldData.date(e.date)+(e.active()?"":" · registro de arquivo"),14,INK,true);info.setPadding(0,dp(5),0,dp(7));card.addView(info);
+        if(!e.summary.trim().isEmpty()){TextView desc=line(e.summary,13,MUTED,false);desc.setPadding(0,0,0,dp(8));card.addView(desc);}
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(e.title).setView(scrolling).setNegativeButton("Fechar",null)
+            .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;map.focus(e.lat,e.lon,5);sync();}).create();
+        List<SourceLinks.Target> links=SourceLinks.forEvent(e.id,e.source,e.url);
+        TextView hints=line(links.isEmpty()?"Nenhum link oficial disponível para este registro.":"FONTES DO REGISTRO",11,MUTED,true);card.addView(hints);
+        for(SourceLinks.Target t:links){
+            Button open=button(t.label+"  ↗",true);open.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);open.setPadding(dp(12),dp(2),dp(8),dp(2));
+            LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(FILL,WRAP);op.topMargin=dp(5);open.setMinHeight(dp(46));
+            card.addView(open,op);open.setOnClickListener(v->openSource(t,open));
+            Button copy=button("Copiar link",false);copy.setContentDescription("Copiar link: "+t.label);copy.setOnClickListener(v->copySource(t.url));
+            card.addView(copy,new LinearLayout.LayoutParams(WRAP,dp(44)));
+        }
+        dialog.show();
+    }
+    void openSource(SourceLinks.Target target,Button button){
+        if(SourceLinks.official(target.url)==null||workers.isShutdown())return;
+        button.setEnabled(false);button.setText("Conferindo o link…");
+        workers.execute(()->{
+            int status=0;try{status=SourceLinks.probe(target.url);}catch(Exception ignored){}
+            final int code=status;
+            runOnUiThread(()->{
+                if(isDestroyed()||!button.isAttachedToWindow())return;
+                button.setEnabled(true);button.setText(target.label+"  ↗");
+                if(code>=200&&code<300){launchSource(target);return;}
+                String why=code==403?"A fonte bloqueou a consulta (403).":code==404||code==410?
+                    "A fonte informou que o endereço não está mais disponível ("+code+").":code==0?
+                    "A fonte não respondeu à consulta do app.":code>=300&&code<400?"A fonte redirecionou para um endereço que o app não pôde confirmar.":"A fonte respondeu com erro ("+code+").";
+                new AlertDialog.Builder(this).setTitle("Fonte não confirmada").setMessage(why+" A ficha continua disponível aqui.")
+                    .setPositiveButton("Tentar no navegador",(d,w)->launchSource(target))
+                    .setNeutralButton("Copiar link",(d,w)->copySource(target.url)).setNegativeButton("Voltar",null).show();
+            });
         });
-        b.show();
+    }
+    void launchSource(SourceLinks.Target target){
+        if(SourceLinks.official(target.url)==null)return;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(target.url)).addCategory(Intent.CATEGORY_BROWSABLE));}
+        catch(ActivityNotFoundException|SecurityException ex){
+            new AlertDialog.Builder(this).setTitle("Não foi possível abrir o navegador").setMessage(target.url).setPositiveButton("Copiar link",(d,w)->copySource(target.url)).setNegativeButton("Fechar",null).show();
+        }
+    }
+    void copySource(String url){
+        android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if(cb!=null){cb.setPrimaryClip(ClipData.newPlainText("Fonte SMNM",url));Toast.makeText(this,"Link copiado",Toast.LENGTH_SHORT).show();}
     }
     final class WorldMap extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         final RectF rect=new RectF(), world=new RectF(-180,-90,180,90);
         List<Path> land=new ArrayList<>();
-        final List<Pin> pins=new ArrayList<>();
+        final PinIndex<WorldData.Event> index=new PinIndex<>(dp(32));
+        final Path icon=new Path();
         float centerX=-18,centerY=-10,zoom=1,pointerX,pointerY,prevX,prevY;
         boolean moved;
         final ScaleGestureDetector scale;
-        class Pin {
-            final float x,y;final List<WorldData.Event> items=new ArrayList<>();
-            Pin(float x,float y,WorldData.Event e){this.x=x;this.y=y;items.add(e);}
-        }
         WorldMap(Context ctx){
             super(ctx);setFocusable(true);setClickable(true);setContentDescription("Mapa 2D. Use dois dedos para ampliar. Use Meu entorno para buscar por cidade.");
             scale=new ScaleGestureDetector(ctx,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -234,30 +306,49 @@ public final class MainActivity extends Activity {
                 paint.setStyle(Paint.Style.FILL);paint.setColor(0xffe6eddb);
                 for(Path p:land)c.drawPath(p,paint);
                 if(temperature&&thermal!=null){
-                    paint.setColor(Color.WHITE);paint.setAlpha(218);c.drawBitmap(thermal.bitmap,null,world,paint);paint.setAlpha(255);
+                    paint.setColor(Color.WHITE);paint.setAlpha(184);c.drawBitmap(thermal.bitmap,null,world,paint);paint.setAlpha(255);
                 }
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1)/z);paint.setColor(temperature&&thermal!=null?0x8a183349:0xbb607783);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1)/z);paint.setColor(temperature&&thermal!=null?0x8f183349:0xaa607783);
                 for(Path p:land)c.drawPath(p,paint);c.restore();
             }
             c.restore();paint.setStyle(Paint.Style.FILL);
-            pins.clear();
+            index.reset();
             if(showEvents){
-                Map<Long,Pin> groups=new LinkedHashMap<>();float cell=dp(36);
-                for(WorldData.Event e:filtered()){
+                for(WorldData.Event e:visibleEventTypes){
                     float x=getWidth()/2f+wrap((float)e.lon-centerX)*z,y=getHeight()/2f+((float)-e.lat-centerY)*z;
-                    if(x<dp(4)||y<dp(4)||x>getWidth()-dp(4)||y>getHeight()-dp(4))continue;
-                    long key=((long)(int)(x/cell)<<32)|((int)(y/cell)&0xffffffffL);
-                    Pin p=groups.get(key);if(p==null){p=new Pin(x,y,e);groups.put(key,p);}else p.items.add(e);
+                    float inset=dp(15);if(x<inset||y<inset||x>getWidth()-inset||y>getHeight()-inset)continue;
+                    index.add(x,y,e);
                 }
-                pins.addAll(groups.values());paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(dp(12));paint.setTextAlign(Paint.Align.CENTER);
-                for(Pin p:pins){WorldData.Event event=p.items.get(0);float r=dp(p.items.size()>1?14:12);
-                    paint.setColor(Color.WHITE);c.drawCircle(p.x,p.y,r+dp(2),paint);
-                    paint.setColor(p.items.size()>1?NAVY:event.kind.color);c.drawCircle(p.x,p.y,r,paint);
-                    paint.setColor(Color.WHITE);c.drawText(p.items.size()>1?""+p.items.size():event.kind.code,p.x,p.y+dp(4),paint);
+                paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(dp(11));paint.setTextAlign(Paint.Align.CENTER);
+                long now=System.currentTimeMillis();
+                for(PinIndex.Pin<WorldData.Event> p:index.pins){
+                    WorldData.Event event=p.items.get(0);boolean cluster=p.items.size()>1;boolean aged=now-event.date>48*WorldData.HOUR;
+                    float r=dp(cluster?13:11);
+                    paint.setColor(0xfffdfefe);c.drawCircle(p.x,p.y,r+dp(1.6f),paint);
+                    paint.setColor(cluster?NAVY:aged?0xff617383:event.kind.color);c.drawCircle(p.x,p.y,r,paint);
+                    paint.setColor(WHITE);
+                    if(cluster)c.drawText(""+p.items.size(),p.x,p.y+dp(4),paint);
+                    else glyph(c,p.x,p.y,event.kind);
                 }
             }
             paint.setColor(0xeef7fafc);rect.set(dp(6),getHeight()-dp(24),dp(179),getHeight()-dp(5));c.drawRoundRect(rect,dp(4),dp(4),paint);
-            paint.setColor(INK);paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(dp(10));paint.setTextAlign(Paint.Align.LEFT);c.drawText("Natural Earth · Toque pra consultar",dp(10),getHeight()-dp(10),paint);
+            paint.setColor(INK);paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(dp(10));paint.setTextAlign(Paint.Align.LEFT);c.drawText("Natural Earth · mapa 2D",dp(10),getHeight()-dp(10),paint);
+        }
+        void glyph(Canvas c,float x,float y,WorldData.Kind kind){
+            c.save();c.translate(x,y);
+            float d=dp(8)/8f;c.scale(d,d);
+            icon.reset();paint.setStrokeWidth(1.65f);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStyle(Paint.Style.STROKE);
+            switch(kind){
+                case EARTHQUAKE:icon.moveTo(-6,1);icon.lineTo(-3,1);icon.lineTo(-1,-4);icon.lineTo(1,5);icon.lineTo(3,-1);icon.lineTo(6,-1);break;
+                case FIRE:icon.moveTo(-.5f,-6);icon.cubicTo(4,-4,7,0,4,4);icon.cubicTo(2,7,-4,6,-5,2);icon.cubicTo(-6,-1,-2,-3,-.5f,-6);break;
+                case FLOOD:icon.moveTo(-6,0);icon.quadTo(-4,-2,-2,0);icon.quadTo(0,2,2,0);icon.quadTo(4,-2,6,0);
+                    icon.moveTo(-6,4);icon.quadTo(-4,2,-2,4);icon.quadTo(0,6,2,4);icon.quadTo(4,2,6,4);break;
+                case STORM:icon.moveTo(2,-6);icon.lineTo(-4,1);icon.lineTo(1,1);icon.lineTo(-2,6);break;
+                case VOLCANO:icon.moveTo(-6,5);icon.lineTo(-1,-3);icon.lineTo(1,-3);icon.lineTo(6,5);icon.close();
+                    icon.moveTo(0,-5);icon.lineTo(1,-7);break;
+                default:c.drawCircle(0,0,3,paint);break;
+            }
+            c.drawPath(icon,paint);paint.setStyle(Paint.Style.FILL);c.restore();
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent e){
             scale.onTouchEvent(e);
@@ -279,8 +370,8 @@ public final class MainActivity extends Activity {
         }
         @Override public boolean performClick(){super.performClick();return true;}
         void tap(float x,float y){
-            Pin winner=null;double best=dp(23);
-            if(showEvents)for(Pin p:pins){double d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;winner=p;}}
+            PinIndex.Pin<WorldData.Event> winner=null;double best=dp(21);
+            if(showEvents)for(PinIndex.Pin<WorldData.Event> p:index.pins){double d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;winner=p;}}
             if(winner!=null){if(winner.items.size()==1)eventCard(winner.items.get(0));else showList(winner.items,"Ocorrências neste ponto",null);return;}
             if(!temperature||thermal==null||unit()<=0)return;
             double lat=-(centerY+(y-getHeight()/2f)/unit()),lon=wrap(centerX+(x-getWidth()/2f)/unit());
