@@ -33,16 +33,16 @@ final class WorldData {
         }
     }
     static final class Event {
-        final String id,title,location,summary,source,url,severity;
+        final String id,title,location,summary,source,url,severity,metric;
         final long date; final double lat,lon; final Kind kind;
-        Event(String id,String title,String location,String summary,String source,String url,String severity,long date,double lat,double lon,Kind kind){
-            this.id=id;this.title=title;this.location=location;this.summary=summary;this.source=source;this.url=url;this.severity=severity;this.date=date;this.lat=lat;this.lon=lon;this.kind=kind;
+        Event(String id,String title,String location,String summary,String source,String url,String severity,String metric,long date,double lat,double lon,Kind kind){
+            this.id=id;this.title=title;this.location=location;this.summary=summary;this.source=source;this.url=url;this.severity=severity;this.metric=metric;this.date=date;this.lat=lat;this.lon=lon;this.kind=kind;
         }
         boolean active(){return date>0 && System.currentTimeMillis()-date<48*HOUR;}
         boolean important(){return severity.equals("critical")||severity.equals("high");}
         JSONObject json() throws JSONException {
             return new JSONObject().put("id",id).put("title",title).put("location",location).put("summary",summary).put("source",source)
-                .put("url",url).put("severity",severity).put("time",date).put("lat",lat).put("lon",lon).put("category",kind.name());
+                .put("url",url).put("severity",severity).put("metric",metric).put("time",date).put("lat",lat).put("lon",lon).put("category",kind.name());
         }
     }
     static final class City {
@@ -117,7 +117,7 @@ final class WorldData {
             JSONObject e=a.optJSONObject(i);if(e==null)continue;
             double lat=e.optDouble("lat"),lon=e.optDouble("lon");if(!coordinate(lat,lon))continue;
             long t=e.optLong("time",time(e.optString("timestamp")));if(t<=0||t>System.currentTimeMillis()+HOUR)continue;
-            out.add(new Event(e.optString("id"),e.optString("title","Ocorrência"),e.optString("location"),e.optString("summary"),e.optString("source"),e.optString("url"),e.optString("severity"),t,lat,lon,Kind.from(e.optString("category"))));
+            out.add(new Event(e.optString("id"),e.optString("title","Ocorrência"),e.optString("location"),e.optString("summary"),e.optString("source"),e.optString("url"),e.optString("severity"),e.optString("metric"),t,lat,lon,Kind.from(e.optString("category"))));
         }
         Collections.sort(out,(a1,b)->Long.compare(b.date,a1.date));return out;
     }
@@ -129,7 +129,7 @@ final class WorldData {
             double lat=a.optDouble(1),lon=a.optDouble(0),mag=p.optDouble("mag");
             long date=p.optLong("time");
             if(!coordinate(lat,lon)||Double.isNaN(mag)||date<=0||date>System.currentTimeMillis()+HOUR)continue;
-            out.add(new Event("usgs-"+e.optString("id"),String.format(Locale.forLanguageTag("pt-BR"),"Terremoto M %.1f",mag),p.optString("place"), depth(a.optDouble(2)), "USGS",p.optString("url"),mag>=7?"critical":mag>=6?"high":"medium",date,lat,lon,Kind.EARTHQUAKE));
+            out.add(new Event("usgs-"+e.optString("id"),String.format(Locale.forLanguageTag("pt-BR"),"Terremoto M %.1f",mag),p.optString("place"), depth(a.optDouble(2)), "USGS",p.optString("url"),mag>=7?"critical":mag>=6?"high":"medium",String.format(Locale.forLanguageTag("pt-BR"),"M %.1f",mag),date,lat,lon,Kind.EARTHQUAKE));
         }
         if(rows.length()>0&&out.isEmpty())throw new JSONException("Dados USGS inválidos");return out;
     }
@@ -152,7 +152,9 @@ final class WorldData {
                 JSONObject entry=sources.optJSONObject(n);
                 if(entry!=null && SourceLinks.readable(entry.optString("url"))!=null){link=entry.optString("url");break;}
             }
-            out.add(new Event("eonet-"+e.optString("id"),k.label,e.optString("title"),"Último ponto informado pela NASA EONET.", "NASA EONET",link,"medium",date,lat,lon,k));
+            double magnitude=loc.optDouble("magnitudeValue");String units=loc.optString("magnitudeUnit","");
+            String metric=Double.isNaN(magnitude)||Double.isInfinite(magnitude)||units.isEmpty()?"":String.format(Locale.forLanguageTag("pt-BR"),"%.1f %s",magnitude,units);
+            out.add(new Event("eonet-"+e.optString("id"),k.label,e.optString("title"),"Último ponto informado pela NASA EONET.", "NASA EONET",link,"medium",metric,date,lat,lon,k));
         }
         return out;
     }

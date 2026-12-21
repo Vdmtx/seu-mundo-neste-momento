@@ -256,7 +256,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(title).setNegativeButton("Fechar",null);
         if(rows.isEmpty()){b.setMessage((message==null?eventInfo:message)+"\n\nNenhum registro nas fontes disponíveis. Isso não é uma confirmação de ausência de risco.").show();return;}
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),0,dp(12),0);
-        TextView intro=line((message==null?eventInfo:message)+"\n"+(expert?"Toque num registro para ver a fonte e baixar a ficha.":"Toque num registro para abrir a ficha."),13,MUTED,false);intro.setPadding(dp(4),dp(6),dp(4),dp(8));box.addView(intro);
+        TextView intro=line((message==null?eventInfo:message)+"\n"+(expert?"Toque num registro para ver a fonte e baixar a ficha.":"Toque para ver o resumo; a ficha completa abre no site."),13,MUTED,false);intro.setPadding(dp(4),dp(6),dp(4),dp(8));box.addView(intro);
         ListView list=new ListView(this);box.addView(list,new LinearLayout.LayoutParams(FILL,dp(260)));
         int count=Math.min(100,rows.size());String[] display=new String[count];
         for(int i=0;i<count;i++){WorldData.Event e=rows.get(i);display[i]=e.kind.label+" · "+e.location+"\n"+e.source+" · "+WorldData.date(e.date)+(e.active()?"":" · arquivo");}
@@ -264,16 +264,28 @@ public final class MainActivity extends Activity {
         AlertDialog dialog=b.setView(box).create();list.setOnItemClickListener((a,view,position,id)->{dialog.dismiss();eventCard(rows.get(position));});dialog.show();
     }
     void eventCard(WorldData.Event e){
+        if(!expert){citizenCard(e);return;}
         ScrollView scrolling=new ScrollView(this);LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(17),dp(8),dp(17),dp(12));scrolling.addView(card);
         TextView stamp=line(e.kind.label.toUpperCase(Locale.forLanguageTag("pt-BR"))+"  ·  "+e.source,11,BLUE,true);
         stamp.setLetterSpacing(.04f);card.addView(stamp);
         TextView info=line(e.location+"\n"+WorldData.date(e.date)+(e.active()?"":" · registro de arquivo"),14,INK,true);info.setPadding(0,dp(5),0,dp(7));card.addView(info);
-        if(!e.summary.trim().isEmpty()){TextView desc=line(e.summary,13,MUTED,false);desc.setPadding(0,0,0,dp(8));card.addView(desc);}
+        TextView explainer=line("O QUE A FONTE INFORMA",11,BLUE,true);
+        card.addView(explainer);
+        TextView desc=line(e.summary.trim().isEmpty()?"A fonte não forneceu descrição adicional.":e.summary,14,INK,false);
+        desc.setPadding(0,dp(4),0,dp(10));card.addView(desc);
+        TextView metrics=line("DADOS DA OCORRÊNCIA",11,BLUE,true);card.addView(metrics);
+        String coordinates=String.format(Locale.ROOT,"%.4f / %.4f",e.lat,e.lon);
+        addDetail(card,"Prioridade no SMNM",CardPolicy.priority(e.severity));
+        if(!e.metric.trim().isEmpty()&&!e.metric.equals("—"))addDetail(card,"Indicador da fonte",e.metric);
+        addDetail(card,"Coordenadas",coordinates);
+        addDetail(card,"Fonte",e.source);
+        TextView scope=line("O registro reflete os dados disponíveis. Não substitui alertas oficiais.",11,MUTED,false);
+        scope.setPadding(0,dp(2),0,dp(8));card.addView(scope);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(e.title).setView(scrolling).setNegativeButton("Fechar",null)
             .setNeutralButton("Ver no mapa",(d,w)->{showEvents=true;focusOn(e.lat,e.lon);sync();}).create();
         List<SourceLinks.Target> links=SourceLinks.forEvent(e.id,e.source,e.url);
-        if(expert){
+        {
             Button download=button("Baixar ficha (.txt)",true);download.setMinHeight(dp(46));
             LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(FILL,WRAP);dl.bottomMargin=dp(10);
             card.addView(download,dl);download.setOnClickListener(v->saveEvent(e,links));
@@ -288,9 +300,28 @@ public final class MainActivity extends Activity {
         }
         dialog.show();
     }
+    void citizenCard(WorldData.Event e){
+        String text=e.kind.label+" · "+e.location+"\n"+WorldData.date(e.date)+(e.active()?"":" · registro de arquivo")
+            +"\n\nPara ver a ficha completa, abra a ocorrência no site do SMNM.";
+        new AlertDialog.Builder(this).setTitle(e.title).setMessage(text).setNegativeButton("Fechar",null)
+            .setPositiveButton("Ver no site ↗",(dialog,which)->{
+                Intent open=new Intent(Intent.ACTION_VIEW,Uri.parse(CardPolicy.site(e.id)));
+                open.addCategory(Intent.CATEGORY_BROWSABLE);
+                try{startActivity(open);}catch(ActivityNotFoundException|SecurityException x){
+                    new AlertDialog.Builder(this).setTitle("Não foi possível abrir o site").setMessage(CardPolicy.site(e.id))
+                        .setPositiveButton("Copiar link",(d,w)->copySource(CardPolicy.site(e.id))).setNegativeButton("Fechar",null).show();
+                }
+            }).show();
+    }
+    void addDetail(LinearLayout card,String title,String value){
+        TextView row=line(title+": "+(value==null||value.trim().isEmpty()?"Não informado":value),13,INK,false);
+        row.setPadding(0,dp(3),0,dp(3));card.addView(row);
+    }
     void saveEvent(WorldData.Event event,List<SourceLinks.Target> links){
         pendingExport=EventExport.text(event.title,event.location,event.source,WorldData.date(event.date),event.kind.label,
-            event.summary,event.lat,event.lon,links.isEmpty()?null:links.get(0).url,!event.active());
+            "Prioridade no SMNM: "+CardPolicy.priority(event.severity)
+                +(event.metric.trim().isEmpty()?"":"\nIndicador da fonte: "+event.metric)+"\n\n"+event.summary,
+            event.lat,event.lon,links.isEmpty()?null:links.get(0).url,!event.active());
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT);
         save.addCategory(Intent.CATEGORY_OPENABLE);save.setType("text/plain");
         save.putExtra(Intent.EXTRA_TITLE,EventExport.fileName(event.id));

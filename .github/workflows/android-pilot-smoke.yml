@@ -44,19 +44,20 @@ jobs:
           apk=$(awk '{print $2}' android-pilot/downloads/SHA256.txt)
           "$sdk/build-tools/35.0.0/apksigner" verify --verbose "android-pilot/downloads/$apk"
           printf 'no\n' | "$(dirname "$sdkman")/avdmanager" create avd --force --name SMNMSmoke --package 'system-images;android-29;default;x86_64'
-      - name: Exercitar modo Especialista, globo, ficha e seletor de arquivo
+      - name: Exercitar modos, globo e gravação de ficha
+        timeout-minutes: 6
         shell: bash
         run: |
           mkdir -p smoke
           emulator -avd SMNMSmoke -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > smoke/emulator.log 2>&1 &
           ep=$!
-          trap 'adb logcat -d -s AndroidRuntime > smoke/androidruntime.log || true; kill "$ep" || true' EXIT
+          trap 'timeout 12 adb logcat -d -s AndroidRuntime > smoke/androidruntime.log || true; kill "$ep" || true' EXIT
           for attempt in $(seq 1 90); do
             if ! kill -0 "$ep" 2>/dev/null; then cat smoke/emulator.log; exit 1; fi
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; then break; fi
+            if [ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; then break; fi
             sleep 2
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          test "$(timeout 4 adb shell getprop sys.boot_completed | tr -d "\r")" = 1
           apk=$(awk '{print $2}' android-pilot/downloads/SHA256.txt)
           adb shell wm size 390x840
           adb shell wm density 160
@@ -66,9 +67,9 @@ jobs:
           adb shell input keyevent 82
           adb shell svc wifi disable
           adb shell svc data disable
-          adb install "android-pilot/downloads/$apk"
-          adb shell am start -W -n br.com.vdmtx.smnm/.MainActivity
-          python3 android-pilot/tests/device_smoke.py
+          timeout 35 adb install "android-pilot/downloads/$apk"
+          timeout 30 adb shell am start -W -n br.com.vdmtx.smnm/.MainActivity
+          timeout 150 python3 android-pilot/tests/device_smoke.py
       - name: Guardar evidências do teste
         if: always()
         uses: actions/upload-artifact@v4

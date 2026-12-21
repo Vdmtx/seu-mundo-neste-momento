@@ -39,6 +39,9 @@ final class PilotSmoke {
             &&EventExport.text("Banda Sea","Indonesia","USGS","20/12 22:33 UTC","Terremoto","M 4.4",-6.429,129.1208,
                "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7hy/executive",true).contains("registro de arquivo"),
             "Export uses a safe filename and retains source, coordinates and archival label");
+        require(CardPolicy.site("usgs-us7000u7hy").endsWith("?event=usgs-us7000u7hy")
+             &&CardPolicy.site("x&url=https://example.org").equals(CardPolicy.SITE)
+             &&CardPolicy.priority("critical").equals("Crítica"),"Citizen deep link and Specialist priority formatting");
         PinIndex<Integer> near=new PinIndex<>(32);
         near.add(31,31,1);near.add(33,33,2);near.add(66,27,3);
         require(near.pins.size()==2&&near.pins.get(0).items.equals(Arrays.asList(1,2)),"Markers across cell boundaries still cluster without losing records");
