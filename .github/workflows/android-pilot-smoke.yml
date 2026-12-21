@@ -43,12 +43,19 @@ jobs:
           (cd android-pilot/downloads && sha256sum -c SHA256.txt)
           apk=$(awk '{print $2}' android-pilot/downloads/SHA256.txt)
           "$sdk/build-tools/35.0.0/apksigner" verify --verbose "android-pilot/downloads/$apk"
-          printf 'no\n' | "$(dirname "$sdkman")/avdmanager" create avd --force --name SMNMSmoke --package 'system-images;android-29;default;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/smnm-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf 'no\n' | "$(dirname "$sdkman")/avdmanager" create avd --force --name SMNMSmoke --path "$ANDROID_AVD_HOME/SMNMSmoke.avd" --package 'system-images;android-29;default;x86_64'
+          test -f "$ANDROID_AVD_HOME/SMNMSmoke.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-29\n' "$ANDROID_AVD_HOME/SMNMSmoke.avd" > "$ANDROID_AVD_HOME/SMNMSmoke.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx SMNMSmoke
       - name: Exercitar modos, globo e gravação de ficha
         timeout-minutes: 6
         shell: bash
         run: |
           mkdir -p smoke
+          test -r "$ANDROID_AVD_HOME/SMNMSmoke.ini"
           emulator -avd SMNMSmoke -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect > smoke/emulator.log 2>&1 &
           ep=$!
           trap 'timeout 12 adb logcat -d -s AndroidRuntime > smoke/androidruntime.log || true; kill "$ep" || true' EXIT
