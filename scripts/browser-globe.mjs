@@ -33,8 +33,9 @@ try{
   // Real weather endpoint, test the actual citizen/expert controls and city search.
   await page.locator('#weather-open').click();
   await page.locator('#wx-query').fill('Palmas');
+  if(viewport.width===320){let seen=0;await page.route('https://geocoding-api.open-meteo.com/**',route=>++seen===1?route.abort():route.fallback());}
   await page.locator('#wx-find').click();
-  await page.waitForSelector('#wx-results button',{timeout:22000});
+  await page.waitForSelector('#wx-results button',{timeout:24000});
   const palms=page.locator('#wx-results button').filter({hasText:/Tocantins/i}).first();
   assert.ok(await palms.count(),'Palmas (Tocantins) expected from geocoder');
   await palms.click();
@@ -59,6 +60,26 @@ try{
   await page.unroute('**/v1/forecast?*');
   assert.equal(errors.length,0,errors.join('\n'));
   console.log(name+' PASS live city weather, citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
+
+  // Real provider response was verified separately; test bounded CAP alert logic with precise XML.
+  const capOrigin='https://cap-alerts.s3.amazonaws.com';
+  const capNow=new Date().toISOString(),capFuture=new Date(Date.now()+3600000).toISOString(),capPast=new Date(Date.now()-3600000).toISOString();
+  const candidates=[['fog','Dense fog warning'],['cancel','Fog warning lifted'],['heat','Extreme heat warning'],['expired','Expired blizzard warning'],['test','Tsunami test']];
+  function cap(id,event,{type='Alert',status='Actual',expires=capFuture,refs=''}={}) {return '<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>'+id+'</identifier><sender>authority.example</sender><sent>'+capNow+'</sent><status>'+status+'</status><msgType>'+type+'</msgType><scope>Public</scope><references>'+refs+'</references><info><language>en-US</language><event>'+event+'</event><headline>'+event+'</headline><expires>'+expires+'</expires><area><areaDesc>Fixture area</areaDesc></area><severity>Severe</severity><certainty>Likely</certainty></info></alert>';}
+  await page.route(capOrigin+'/**',r=>{
+    const path=new URL(r.request().url()).pathname;
+    if(path==='/unfiltered/rss.xml')return r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:'<rss><channel>'+candidates.map(([id,title])=>'<item><title>'+title+'</title><link>'+capOrigin+'/'+id+'.xml</link></item>').join('')+'</channel></rss>'});
+    const id=path.slice(1,-4),title=candidates.find(x=>x[0]===id)?.[1]||'Unknown';
+    return r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:id==='cancel'?cap(id,title,{type:'Cancel',refs:'authority.example,fog,'+capNow}):id==='expired'?cap(id,title,{expires:capPast}):id==='test'?cap(id,title,{status:'Test'}):cap(id,title)});
+  });
+  await page.locator('#wx-alert-refresh').click();
+  await page.waitForSelector('.wx-risk-item',{timeout:20000});
+  assert.equal(await page.locator('.wx-risk-item').count(),1);
+  assert.match(await page.locator('.wx-risk-item').innerText(),/Extreme heat warning/);
+  assert.match(await page.locator('#wx-alert-status').innerText(),/parcial|partial/i);
+  assert.ok(await page.locator('#wx-alerts').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+  await page.unroute(capOrigin+'/**');
+  console.log(name+' PASS CAP sample: cancels, expiry, tests excluded; active public heat warning shown with source');
   if(viewport.width===320){await context.close();continue;}
 
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
