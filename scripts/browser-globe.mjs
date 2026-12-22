@@ -64,7 +64,7 @@ try{
   // Real provider response was verified separately; test bounded CAP alert logic with precise XML.
   const capOrigin='https://cap-alerts.s3.amazonaws.com';
   const capNow=new Date().toISOString(),capFuture=new Date(Date.now()+3600000).toISOString(),capPast=new Date(Date.now()-3600000).toISOString();
-  const candidates=[['fog','Dense fog warning'],['cancel','Fog warning lifted'],['heat','Extreme heat warning'],['expired','Expired blizzard warning'],['test','Tsunami test']];
+  const candidates=[['fog','Dense fog warning'],['cancel','Cancellation notice'],['heat','Extreme heat warning'],['expired','Expired blizzard warning'],['test','Tsunami test']];
   function cap(id,event,{type='Alert',status='Actual',expires=capFuture,refs=''}={}) {return '<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>'+id+'</identifier><sender>authority.example</sender><sent>'+capNow+'</sent><status>'+status+'</status><msgType>'+type+'</msgType><scope>Public</scope><references>'+refs+'</references><info><language>en-US</language><event>'+event+'</event><headline>'+event+'</headline><expires>'+expires+'</expires><area><areaDesc>Fixture area</areaDesc></area><severity>Severe</severity><certainty>Likely</certainty></info></alert>';}
   await page.route(capOrigin+'/**',r=>{
     const path=new URL(r.request().url()).pathname;
@@ -76,10 +76,17 @@ try{
   await page.waitForSelector('.wx-risk-item',{timeout:20000});
   assert.equal(await page.locator('.wx-risk-item').count(),1);
   assert.match(await page.locator('.wx-risk-item').innerText(),/Extreme heat warning/);
-  assert.match(await page.locator('#wx-alert-status').innerText(),/parcial|partial/i);
+  assert.match(await page.locator('#wx-alert-status').innerText(),/não confirmada|not confirmed|no confirmada/i);
   assert.ok(await page.locator('#wx-alerts').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+  assert.match(await page.locator('.wx-risk-item').innerText(),/não confirmada|not confirmed|no confirmada/i);
+  assert.match(await page.locator('#wx-alert-note').innerText(),/GLOBAL/i);
   await page.unroute(capOrigin+'/**');
-  console.log(name+' PASS CAP sample: cancels, expiry, tests excluded; active public heat warning shown with source');
+  await page.route(capOrigin+'/**',r=>new URL(r.request().url()).pathname==='/unfiltered/rss.xml'?r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:'<rss><channel><item><title>Dense Fog</title><link>'+capOrigin+'/fail.xml</link></item></channel></rss>'}):r.abort());
+  await page.locator('#wx-alert-refresh').click();
+  await page.waitForFunction(()=>document.querySelector('#wx-alert-status').innerText.match(/indisponível|unavailable|no disponible/i),{},{timeout:20000});
+  assert.equal(await page.locator('.wx-risk-item').count(),0);
+  await page.unroute(capOrigin+'/**');
+  console.log(name+' PASS CAP sample: cancels, expiry, tests excluded; public heat message with source and unconfirmed validity');
   if(viewport.width===320){await context.close();continue;}
 
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
