@@ -84,7 +84,7 @@ async function load(lat,lon,name){
  const n=++sequence,key=lat.toFixed(3)+','+lon.toFixed(3);selected={lat,lon,name,key};card().hidden=false;render();
  try{
   const hit=cache.get(key);
-  const data=hit&&Date.now()-hit.at<600000?hit.data:await json(params('https://api.open-meteo.com/v1/forecast',{latitude:lat,longitude:lon,current:currentKeys,hourly:hourlyKeys,daily:dailyKeys,forecast_days:7,timezone:'auto'}));
+  const data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://api.open-meteo.com/v1/forecast',{latitude:lat,longitude:lon,current:currentKeys,hourly:hourlyKeys,daily:dailyKeys,forecast_days:7,timezone:'auto'}),()=>n===sequence);
   if(!data?.current||!isNum(data.current.temperature_2m))throw Error('Missing temperature');
   if(data!==hit?.data)cache.set(key,{data,at:Date.now()});if(cache.size>25)cache.delete(cache.keys().next().value);
   if(n!==sequence)return null;selected.weather=data;render();
@@ -95,20 +95,20 @@ async function load(lat,lon,name){
 async function airLoad(n){
  const s=selected;if(!expert()||!s?.weather||s.air||s.airPending)return;
  s.airPending=true;
- try{const hit=aqCache.get(s.key),data=hit&&Date.now()-hit.at<600000?hit.data:await json(params('https://air-quality-api.open-meteo.com/v1/air-quality',{latitude:s.lat,longitude:s.lon,current:'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',timezone:'auto'}));if(!data?.current||!isNum(data.current.us_aqi))throw Error('Air unavailable');aqCache.set(s.key,{data,at:Date.now()});if(aqCache.size>25)aqCache.delete(aqCache.keys().next().value);if(n===sequence)s.air=data;}
+ try{const hit=aqCache.get(s.key),data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://air-quality-api.open-meteo.com/v1/air-quality',{latitude:s.lat,longitude:s.lon,current:'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',timezone:'auto'}),()=>n===sequence&&expert());if(!data?.current||!isNum(data.current.us_aqi))throw Error('Air unavailable');aqCache.set(s.key,{data,at:Date.now()});if(aqCache.size>25)aqCache.delete(aqCache.keys().next().value);if(n===sequence)s.air=data;}
  catch{if(n===sequence)s.airError=true;}finally{s.airPending=false;if(n===sequence)render();}
 }
 function mode(){render();if(expert()&&selected?.weather)void airLoad(sequence);}
 function open(){document.getElementById('weather-section').scrollIntoView({behavior:'instant',block:'start'});}
-async function searchWithRetry(url,n){
+async function retryJson(url,stillCurrent){
  let failure;
- for(let i=0;i<2;i++){if(n!==searchSeq)return null;try{return await json(url,6000);}catch(e){failure=e;if(i===0)await new Promise(r=>setTimeout(r,350));}}
+ for(let i=0;i<2;i++){if(!stillCurrent())return null;try{return await json(url,6500);}catch(e){failure=e;if(i===0)await new Promise(r=>setTimeout(r,350));}}
  throw failure;
 }
 async function search(value){
  const n=++searchSeq,results=document.getElementById('wx-results');results.replaceChildren();if(value.trim().length<2)return;
  results.textContent=L('loading');
- try{const data=await searchWithRetry(params('https://geocoding-api.open-meteo.com/v1/search',{name:value.trim().slice(0,100),count:8,language:lang(),format:'json'}),n);if(n!==searchSeq||!data)return;results.replaceChildren();
+ try{const data=await retryJson(params('https://geocoding-api.open-meteo.com/v1/search',{name:value.trim().slice(0,100),count:8,language:lang(),format:'json'}),()=>n===searchSeq);if(n!==searchSeq||!data)return;results.replaceChildren();
  (data.results||[]).filter(x=>validCoord(x.latitude,x.longitude)).forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=[x.name,x.admin1,x.country].filter(Boolean).join(' · ');b.onclick=()=>{results.replaceChildren();focusCoordinate(x.latitude,x.longitude,1.5);loadWeather(x.latitude,x.longitude,b.textContent);};results.append(b);});
  if(!results.children.length)results.textContent=L('none');
  }catch{if(n===searchSeq)results.textContent=L('locError');}
