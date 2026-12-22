@@ -1248,7 +1248,8 @@ function renderLocalAir(lat, lon) {
 }
 async function loadWeather(lat, lon, name) {
   if(!SmnmIntegrity.coord({lat,lon}))return;
-  // The weather panel owns its area-specific air-quality reading.
+  // Keep the existing nearby snapshot AQI indicator distinct from local model estimates.
+  renderLocalAir(lat,lon);
   const ok=await SmnmWeather.load(lat,lon,name);
   if(ok!==null)source('weather','OPEN-METEO',ok,ok?1:0);
 }
