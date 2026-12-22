@@ -1,0 +1,29 @@
+.wx-section{scroll-margin-top:105px;min-width:0;padding-bottom:15px}
+.wx-section #weather-card{font:400 13px/1.5 Arial,sans-serif;background:var(--panel2);border-radius:12px;padding:14px;color:var(--text);overflow:hidden;min-width:0}
+#weather-card h3{font-size:18px;line-height:1.25;margin:0 0 5px;overflow-wrap:anywhere}
+#weather-card h4{font-size:14px;margin:20px 0 6px}
+#weather-card p{margin:6px 0}
+#weather-card .wx-meta{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+#weather-card .wx-meta a{color:var(--cyan)}
+#weather-card .wx-main{padding:15px 0;border-bottom:1px solid var(--line)}
+#weather-card .wx-main>strong{display:block;font-size:36px;line-height:1;color:var(--acid);letter-spacing:-.03em}
+.wx-main p{font-size:13px}
+#weather-card .wx-condition{font-size:14px;color:var(--text)}
+.wx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.wx-tile{min-width:0;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow-wrap:anywhere}
+.wx-tile small,.wx-tile span{display:block;font-size:11px;color:var(--muted)}
+#weather-card .wx-tile strong{display:block;color:var(--text);font-size:16px;line-height:1.2;margin:7px 0}
+.wx-hours{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin}
+.wx-hour{flex:0 0 53px;text-align:center;display:grid;gap:6px;background:var(--panel);padding:8px 4px;border-radius:6px}
+.wx-hour span{font-size:20px;color:var(--cyan)}
+.wx-day{display:grid;grid-template-columns:1fr 1.35fr .7fr 1.1fr;gap:5px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:11px}
+.wx-day strong{font-size:12px!important;text-align:right;white-space:nowrap;color:var(--text)!important}
+.wx-day span{overflow-wrap:anywhere}
+.wx-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.wx-actions button{font:500 12px Arial;letter-spacing:normal}
+.wx-results{display:grid;gap:5px;margin:0 20px 10px}
+.wx-results:empty{display:none}
+.wx-results button{font:500 12px/1.4 Arial;letter-spacing:normal;text-align:left;white-space:normal}
+@media(max-width:400px){.wx-grid{gap:5px}.wx-tile{padding:8px}.wx-day{font-size:10px;gap:3px}.wx-section #weather-card{padding:10px}}
+.wx-chart{display:block;margin:10px 0 4px;background:var(--panel);padding:8px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.wx-chart small,.wx-chart>div{font-size:10px}.wx-chart svg{display:block;width:100%;height:72px}

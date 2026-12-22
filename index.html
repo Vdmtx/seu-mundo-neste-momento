@@ -20,7 +20,7 @@
   <meta name="twitter:title" content="Seu Mundo Neste Momento">
   <meta name="twitter:description" content="Informação global em tempo quase real, com fonte e contexto.">
   <meta name="twitter:image" content="https://vdmtx.github.io/seu-mundo-neste-momento/og-smnm.png">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src https://www.youtube-nocookie.com; form-action 'self'; script-src 'self' https://unpkg.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://gibs.earthdata.nasa.gov https://eol.jsc.nasa.gov; connect-src 'self' https://earthquake.usgs.gov https://eonet.gsfc.nasa.gov https://api.wheretheiss.at https://services.swpc.noaa.gov https://api.open-meteo.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src https://www.youtube-nocookie.com; form-action 'self'; script-src 'self' https://unpkg.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://gibs.earthdata.nasa.gov https://eol.jsc.nasa.gov; connect-src 'self' https://earthquake.usgs.gov https://eonet.gsfc.nasa.gov https://api.wheretheiss.at https://services.swpc.noaa.gov https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; upgrade-insecure-requests">
   <title>Seu Mundo Neste Momento</title>
   <link rel="icon" href="favicon.svg?v=44" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest?v=44">
@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="daily.css?v=44">
   <link rel="apple-touch-icon" href="icon-192.png?v=44">
   <link rel="stylesheet" href="smnm.css?v=44">
+  <link rel="stylesheet" href="weather-panel.css?v=1">
 </head>
 <body data-experience="citizen">
   <div class="app-shell">
@@ -121,6 +122,7 @@
           <p class="citizen-only map-help" data-i18n="mode.mapHelp">Clique em um ponto para entender o que está acontecendo.</p>
           <div class="stage-actions">
             <button id="locate-button" type="button" data-i18n="stage.locate">⌖ PERTO DE MIM</button>
+            <button id="weather-open" type="button">CLIMA LOCAL</button>
             <button id="regions-button" type="button" aria-pressed="false" data-i18n="stage.regions">NOTÍCIAS</button>
             <button id="iss-stage-button" type="button" class="media-stage-button" data-i18n="media.issShort">ISS / NASA</button>
             <button id="view-button" type="button" data-i18n="stage.globe3d">GLOBO 3D</button>
@@ -182,6 +184,13 @@
           <p id="space-time" class="microcopy" data-i18n="space.waiting">Aguardando NOAA SWPC.</p>
         </section>
 
+        <section class="wx-section" id="weather-section">
+          <div class="section-title"><h3 id="wx-title">Clima da localidade</h3></div>
+          <form id="wx-form" class="intel-form"><input id="wx-query" aria-label="Buscar local / Search place" placeholder="Cidade, estado ou país" autocomplete="off"><button id="wx-find" type="submit">Buscar local</button></form>
+          <div id="wx-results" class="wx-results" aria-live="polite"></div>
+          <div id="weather-card" class="weather-card" aria-live="polite"></div>
+          <p id="local-air-card" class="local-air-card technical-only" hidden></p>
+        </section>
         <section class="feed-card">
           <div class="section-title"><div><p class="eyebrow technical-only" data-i18n="feed.eyebrow">PULSO GLOBAL</p><h3 id="experience-feed-title" data-i18n="feed.title">ÚLTIMAS LEITURAS</h3></div><span id="feed-count">0</span></div>
           <div id="event-feed" class="event-feed"></div>
@@ -191,8 +200,6 @@
           <div class="section-title"><div><p class="eyebrow technical-only" data-i18n="intel.eyebrow">INTELIGÊNCIA REGIONAL</p><h3 data-i18n="intel.title">NOTÍCIAS E CÂMERAS</h3></div></div>
           <label for="region-input" class="citizen-only search-caption" data-i18n="mode.newsSearch">Buscar notícias por local</label>
           <form id="intel-form" class="intel-form"><input id="region-input" placeholder="Estado, província ou país" data-i18n-placeholder="intel.placeholder" autocomplete="off"><button data-i18n="intel.search">BUSCAR</button></form>
-          <div id="weather-card" class="weather-card" hidden></div>
-          <p id="local-air-card" class="local-air-card" hidden></p>
           <div id="news-list" class="news-list"><p class="muted" data-i18n="intel.initial">Selecione um evento ou pesquise uma região.</p></div>
           <a id="camera-link" class="camera-link" hidden target="_blank" rel="noopener noreferrer" data-i18n="intel.cameras">BUSCAR CÂMERAS EXTERNAS NO WINDY ↗</a>
           <button id="notification-button" class="camera-link" type="button" data-i18n="intel.notifications">ATIVAR ALERTAS NO NAVEGADOR</button>
@@ -441,9 +448,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="integrity.js?v=44"></script>
   <script src="media-context.js?v=6"></script>
-  <script src="experience.js?v=2"></script>
-  <script src="discovery.js?v=2"></script>
-  <script src="app.js?v=45"></script>
+  <script src="experience.js?v=3"></script>
+  <script src="discovery.js?v=3"></script>
+  <script src="weather-panel.js?v=1"></script>
+  <script src="app.js?v=46"></script>
   <script src="daily.js?v=45"></script>
   <script src="mobile-plans.js?v=41"></script>
 </body>

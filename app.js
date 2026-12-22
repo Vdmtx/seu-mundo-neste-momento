@@ -289,7 +289,7 @@ function displayEventTitle(event) {
 function renderCategories() { $('#category-list').innerHTML = categories.map(([id, , labelKey]) => { const count = id === 'all' ? state.events.length : state.events.filter(event => event.category === id).length; if (['nuclear', 'hazmat'].includes(id) && count === 0) return ''; const active = state.category === id; return `<button class="category ${active ? 'active' : ''}" data-category="${id}">${symbolMarkup(id, active ? '#c7ff4a' : '#60e6da', active)}<span>${esc(t(labelKey))}</span><span class="count">${count}</span></button>`; }).join(''); document.querySelectorAll('.category').forEach(button => button.onclick = () => { state.category = button.dataset.category; state.selected = null; renderAll(); }); }
 function renderSources() { const list = [...state.sources.values()]; const decorated = list.map(item => ({ ...item, freshness: sourceFreshness(item) })); $('#source-list').innerHTML = decorated.length ? decorated.map(item => `<div class="source-row ${item.ok ? 'ok' : ''} ${item.freshness.stale ? 'stale' : ''}" title="${esc(item.message || '')}"><span><i></i><span>${esc(item.label)}<small>${esc(item.freshness.text)}${item.freshness.stale ? ` · ${esc(t('sources.stale'))}` : ''}</small></span></span><b>${item.ok ? esc(t('sources.ok', { count: item.count })) : esc(t('sources.fail'))}</b></div>`).join('') : `<span class="muted">${esc(t('sources.loading'))}</span>`; const healthy = decorated.filter(item => item.ok && !item.freshness.stale).length; $('#source-count').textContent = healthy; $('#online-dot').className = `live-dot ${healthy === 0 ? 'offline' : healthy < decorated.length ? 'partial' : ''}`; $('#system-status').textContent = healthy === 0 ? t('system.offline') : healthy < decorated.length ? t('system.partial') : t('system.online'); }
 function renderFeed() { const available=filteredEvents(); const rank={critical:4,high:3,medium:2,low:1}; const rows = (citizenMode()?[...available].sort((a,b)=>(rank[b.severity]||0)-(rank[a.severity]||0)||Date.parse(b.timestamp)-Date.parse(a.timestamp)):available).slice(0, 12); $('#visible-count').textContent = filteredEvents().length; $('#feed-count').textContent = rows.length; $('#event-feed').innerHTML = rows.length ? rows.map(event => { const selected = state.selected === event.id; return `<button class="event-item ${selected ? 'active' : ''}" data-id="${esc(event.id)}">${symbolMarkup(symbolKind(event), severityColors[event.severity], selected)}<span><strong>${esc(displayEventTitle(event))}</strong><small>${esc(event.location)} · ${fmtTime(event.timestamp)}</small></span><span>${esc(event.metric)}</span></button>`; }).join('') : `<p class="muted" style="padding:18px">${esc(t('event.none'))}</p>`; document.querySelectorAll('.event-item').forEach(button => button.onclick = () => selectEvent(button.dataset.id)); }
-function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); loadWeather(event.lat, event.lon); loadNews(event.location, event.lat, event.lon); setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
+function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); loadWeather(event.lat, event.lon,event.location); loadNews(event.location, event.lat, event.lon); setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
 function renderSpotlight(event) { if (!event) event = filteredEvents()[0]; if (!event) { for(const id of ['risk-chip','spot-title','spot-location','spot-summary','spot-metric','spot-source','spot-time','spot-coordinates'])$('#'+id).textContent='—'; $('#spot-link').hidden=true; $('#event-detail-button').hidden=true; return; } $('#risk-chip').textContent = t(`risk.${event.severity}`); $('#risk-chip').style.borderColor = severityColors[event.severity]; $('#risk-chip').style.color = severityColors[event.severity]; $('#spot-title').textContent = displayEventTitle(event).toUpperCase(); $('#spot-location').textContent = event.location; $('#spot-summary').textContent = event.summary; $('#spot-metric').textContent = event.metric; $('#spot-source').textContent = event.source+(event.cached?' · '+t('integrity.cached'):''); $('#spot-time').textContent = fmtTime(event.timestamp, true); $('#spot-coordinates').textContent = event.source==='COBERTURA JORNALÍSTICA MULTIFONTE'?t('integrity.approximate'):`${event.lat.toFixed(2)}, ${event.lon.toFixed(2)}`; const link = $('#spot-link'); const verified = safeUrl(event.url); link.hidden = verified === '#'; if (verified !== '#') link.href = verified; const details = $('#event-detail-button'); details.hidden = false; details.onclick = () => openEventDetail(event); showPlainSpot(event); renderCoordinate(event.lat, event.lon); }
 
 function eventCategoryLabel(event) { return t(categories.find(([id]) => id === event.category)?.[2] || 'cat.other'); }
@@ -330,7 +330,7 @@ function renderMyWorldSearchResults(regions = null) {
 function renderMyWorld() {
   const favorites = $('#my-world-favorites'), categoryBox = $('#my-world-categories'); if (!favorites || !categoryBox) return;
   favorites.innerHTML = `<h4>${esc(t('myWorld.favoritesTitle'))}</h4>${state.myWorld.regions.length ? state.myWorld.regions.map(region => `<div class="my-world-region-row saved"><span><strong>${esc(region.name)}</strong><small>${esc(region.country)}</small></span><span class="my-world-region-actions"><button type="button" data-my-world-focus="${esc(region.id)}">${esc(t('myWorld.focus'))}</button><button type="button" data-my-world-remove="${esc(region.id)}">${esc(t('myWorld.remove'))}</button></span></div>`).join('') : `<p class="muted">${esc(t('myWorld.favoritesEmpty'))}</p>`}`;
-  favorites.querySelectorAll('[data-my-world-focus]').forEach(button => button.onclick = () => { const region = state.myWorld.regions.find(item => item.id === button.dataset.myWorldFocus); if (!region) return; $('#my-world-dialog').close(); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon); loadNews(region.name, region.lat, region.lon, region.country); });
+  favorites.querySelectorAll('[data-my-world-focus]').forEach(button => button.onclick = () => { const region = state.myWorld.regions.find(item => item.id === button.dataset.myWorldFocus); if (!region) return; $('#my-world-dialog').close(); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon,region.name); loadNews(region.name, region.lat, region.lon, region.country); });
   favorites.querySelectorAll('[data-my-world-remove]').forEach(button => button.onclick = () => toggleFavoriteRegion(state.myWorld.regions.find(item => item.id === button.dataset.myWorldRemove)));
   categoryBox.innerHTML = myWorldCategoryIds.map(id => { const key = categories.find(([category]) => category === id)?.[2] || 'cat.other'; return `<label><input type="checkbox" value="${id}" ${state.myWorld.categories.includes(id) ? 'checked' : ''}><span>${symbolMarkup(id, '#60e6da')} ${esc(t(key))}</span></label>`; }).join('');
   categoryBox.querySelectorAll('input').forEach(input => input.onchange = () => { state.myWorld.categories = [...categoryBox.querySelectorAll('input:checked')].map(item => item.value); saveMyWorld(); renderMyWorldSummary(); if (state.myWorldActive) renderAll(); });
@@ -432,7 +432,7 @@ function activateGlobePoint(point) {
   else if (point.kind === 'conflict-media') selectConflictRegion(point);
   else if (point.kind === 'region') { selectRegion(point); if(point.headline?.url)openNewsPreview(point.headline); }
   else if (point.kind === 'iss') openIssPanel();
-  else loadWeather(point.lat, point.lon);
+  else loadWeather(point.lat, point.lon,point.title);
 }
 function globeHtmlElement(point) {
   const element = document.createElement('button'), count = point.clusterEvents?.length || 1;
@@ -622,6 +622,7 @@ function initVisuals() {
     applyMapTheme();
     temperatureLayer = createTemperatureFieldLayer();
     auroraLayer = createAuroraFieldLayer();
+    map.on('click', event => { const ll=event.latlng.wrap(); renderCoordinate(ll.lat,ll.lng); loadWeather(ll.lat,ll.lng); });
     map.on('mousemove', event => updateTemperatureReadout(event.latlng));
     map.on('mouseout', () => { const readout = $('#temperature-readout'); if (readout) readout.hidden = true; });
     map.on('moveend zoomend', scheduleMapOverlays);
@@ -976,7 +977,7 @@ function rebuildNewsRegions() {
   if (state.showRegions) $('#region-status').textContent = t('layer.regionsCount', { count: state.newsRegions.length });
   return state.newsRegions;
 }
-function selectRegion(region) { state.selectedRegion = region; const name = regionName(region), country = regionCountry(region); state.newsQuery = { term: name, lat: region.lat, lon: region.lon, country }; $('#region-input').value = `${name}, ${country}`; $('#region-status').textContent = t('layer.regionSelected', { name: name.toUpperCase() }); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon); if (region.articles?.length) renderNews(region.articles, name); else loadNews(name, region.lat, region.lon, country); setCameraLink(region.municipal?{lat:region.lat,lon:region.lon,approx:true}:null); renderGlobeData(); }
+function selectRegion(region) { state.selectedRegion = region; const name = regionName(region), country = regionCountry(region); state.newsQuery = { term: name, lat: region.lat, lon: region.lon, country }; $('#region-input').value = `${name}, ${country}`; $('#region-status').textContent = t('layer.regionSelected', { name: name.toUpperCase() }); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon,region.name); if (region.articles?.length) renderNews(region.articles, name); else loadNews(name, region.lat, region.lon, country); setCameraLink(region.municipal?{lat:region.lat,lon:region.lon,approx:true}:null); renderGlobeData(); }
 
 const conflictCountryAliases = {
   Ukraine: ['Ucrânia', 'Ucrania'], Russia: ['Rússia', 'Rusia'], Syria: ['Síria', 'Siria'], Lebanon: ['Líbano', 'Libano'],
@@ -1245,14 +1246,11 @@ function renderLocalAir(lat, lon) {
   }
   card.textContent=nearest&&citizenMode()?t('mode.air',{level:t(SmnmExperience.aqiKey(nearest.row.aqi)||'layer.airUnavailable'),aqi:Math.round(nearest.row.aqi),distance:Math.round(nearest.distance)}):nearest?t('media.localAir',{aqi:Math.round(nearest.row.aqi),pm:nearest.row.pm25==null?'—':Number(nearest.row.pm25).toFixed(1),distance:Math.round(nearest.distance),time:nearest.row.time||nearest.row.timestamp||'—'}):t('layer.airUnavailable');
 }
-let weatherRequest=0;
-async function loadWeather(lat, lon) {
+async function loadWeather(lat, lon, name) {
   if(!SmnmIntegrity.coord({lat,lon}))return;
-  const request=++weatherRequest;
-  renderLocalAir(lat,lon);
-  const card = $('#weather-card'); card.hidden = false; card.textContent = t('weather.loading');
-  try { const url = new URL(API.weather); url.searchParams.set('latitude', lat); url.searchParams.set('longitude', lon); url.searchParams.set('current', 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'); url.searchParams.set('timezone', 'auto'); const data = await json(url); if(request!==weatherRequest)return; const c=data.current||{}, values=['temperature_2m','apparent_temperature','relative_humidity_2m','wind_speed_10m'].map(k=>num(c[k])); if(values[0]===null)throw Error('Invalid weather response'); card.innerHTML = `<strong>${esc(values[0])} °C</strong><br>${esc(t('weather.feels'))} ${esc(values[1]??'—')} °C · ${esc(t('weather.humidity'))} ${esc(values[2]??'—')}%<br>${esc(t('weather.wind'))} ${esc(values[3]??'—')} km/h · ${esc(data.timezone_abbreviation || data.timezone)}`; source('weather', 'OPEN-METEO', true, 1); }
-  catch (error) { if(request!==weatherRequest)return; card.textContent = t('weather.unavailable', { error: error.message }); source('weather', 'OPEN-METEO', false, 0, error.message); }
+  // The weather panel owns its area-specific air-quality reading.
+  const ok=await SmnmWeather.load(lat,lon,name);
+  if(ok!==null)source('weather','OPEN-METEO',ok,ok?1:0);
 }
 
 let currentNews = [];
