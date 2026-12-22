@@ -12,13 +12,28 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 let browser;
+const liveHosts=new Set(['api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com']);
+const livePayloads=new Map(),capturing=[];
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'},{touch:true,viewport:{width:320,height:700},name:'WEATHER-320'}]){
   const {touch,viewport,name}=mode;
   const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
-  await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||['unpkg.com','api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com'].includes(u.hostname)?route.continue():route.abort();});
+  if(name==='MOUSE')page.on('response',response=>{
+    const u=new URL(response.url());if(!liveHosts.has(u.hostname)||response.status()!==200)return;
+    capturing.push(response.json().then(body=>{if(!body.error)livePayloads.set(u.href,JSON.stringify(body));}).catch(()=>{}));
+  });
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    if(u.origin===base||u.hostname==='unpkg.com')return route.continue();
+    if(liveHosts.has(u.hostname)){
+      if(name==='MOUSE')return route.continue();
+      const body=livePayloads.get(u.href);
+      return body?route.fulfill({body,contentType:'application/json',headers:{'access-control-allow-origin':'*'}}):route.abort();
+    }
+    return route.abort();
+  });
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof L!=='undefined',{},{timeout:45000});
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
@@ -59,7 +74,8 @@ try{
   assert.equal(await page.locator('#weather-card .wx-main').count(),0);
   await page.unroute('**/v1/forecast?*');
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log(name+' PASS live city weather, citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
+  if(name==='MOUSE'){await Promise.all(capturing);for(const host of liveHosts)assert.ok([...livePayloads.keys()].some(url=>new URL(url).hostname===host),'real response missing: '+host);}
+  console.log(name+' PASS '+(name==='MOUSE'?'live provider city weather':'same-run live response replay')+', citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
 
   // Real provider response was verified separately; test bounded CAP alert logic with precise XML.
   const capOrigin='https://cap-alerts.s3.amazonaws.com';
