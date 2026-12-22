@@ -81,14 +81,14 @@ async function discoveryPlaces(){
 }
 function discoveryPlaceName(p){return [p.name,p.uf||p.country].filter(Boolean).join(' · ');}
 function discoveryPlaceAction(p){
- if(discoveryPlacePicker){discoveryReference={...p,manual:true};discoveryPlacePicker=false;openDiscovery('near');return;}
+ if(discoveryPlacePicker){discoveryReference={...p,manual:true};loadWeather(p.lat,p.lon,discoveryPlaceName(p));discoveryPlacePicker=false;openDiscovery('near');return;}
  closeDiscovery();
  if(p.kind==='country'){state.selectedRegion=null;$('#region-input').value=p.name;state.newsQuery={term:p.name,lat:null,lon:null,country:''};const matches=discoveryRows().filter(a=>(a.language===window.i18n.language||a.brState)&&SmnmDiscovery.score(p.name,[a.title,a.brState?'Brazil':''])>=60);renderNews(matches,p.name);$('#intel-form').scrollIntoView({block:'center'});return;}
  // A city/administrative centre is a reference, not a precise incident coordinate.
  focusCoordinate(p.lat,p.lon,1.5);
- if(p.kind==='municipality'){state.selectedRegion=null;$('#region-input').value=p.name+', '+p.uf;state.newsQuery={term:p.name,lat:p.lat,lon:p.lon,country:'Brazil'};const matches=discoveryRows().filter(a=>a.brState===p.uf&&SmnmDiscovery.score(p.name,[a.title])>=60);renderNews(matches,discoveryPlaceName(p));loadWeather(p.lat,p.lon);}
+ if(p.kind==='municipality'){state.selectedRegion=null;$('#region-input').value=p.name+', '+p.uf;state.newsQuery={term:p.name,lat:p.lat,lon:p.lon,country:'Brazil'};const matches=discoveryRows().filter(a=>a.brState===p.uf&&SmnmDiscovery.score(p.name,[a.title])>=60);renderNews(matches,discoveryPlaceName(p));loadWeather(p.lat,p.lon,discoveryPlaceName(p));}
  else selectRegion(p);
- $('#intel-form').scrollIntoView({block:'center'});
+ document.getElementById('weather-section').scrollIntoView({block:'start'});
 }
 async function discoverySearch(){
  const query=discovery('query').value.trim(),serial=++discoverySearchSerial;
@@ -124,7 +124,7 @@ async function discoveryLocate(){
   if(serial!==discoveryLocationSerial||discoveryTab!=='near')return;
   const p={lat:position.coords.latitude,lon:position.coords.longitude};
   if(!SmnmDiscovery.coordinate(p)){discovery('near-status').textContent=t('discover.denied');return;}
-  discoveryReference=p;await discoveryPlaces();if(serial===discoveryLocationSerial&&discoveryTab==='near')discoveryNearbyRender();
+  discoveryReference=p;loadWeather(p.lat,p.lon,t('discover.near'));await discoveryPlaces();if(serial===discoveryLocationSerial&&discoveryTab==='near')discoveryNearbyRender();
  },()=>{if(serial===discoveryLocationSerial)discovery('near-status').textContent=t('discover.denied');},{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
 }
 function openDiscovery(tab,choose=false){

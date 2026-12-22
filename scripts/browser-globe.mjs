@@ -14,11 +14,11 @@ const base='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'}]){
+ for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'},{touch:true,viewport:{width:320,height:700},name:'WEATHER-320'}]){
   const {touch,viewport,name}=mode;
   const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
-  await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||u.hostname==='unpkg.com'?route.continue():route.abort();});
+  await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||['unpkg.com','api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com'].includes(u.hostname)?route.continue():route.abort();});
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof L!=='undefined',{},{timeout:45000});
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
@@ -30,6 +30,37 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('smnm-experience-mode')),'advanced');
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),false);
   console.log(name+' PASS citizen/advanced switching and persistence');
+  // Real weather endpoint, test the actual citizen/expert controls and city search.
+  await page.locator('#weather-open').click();
+  await page.locator('#wx-query').fill('Palmas');
+  await page.locator('#wx-find').click();
+  await page.waitForSelector('#wx-results button',{timeout:22000});
+  const palms=page.locator('#wx-results button').filter({hasText:/Tocantins/i}).first();
+  assert.ok(await palms.count(),'Palmas (Tocantins) expected from geocoder');
+  await palms.click();
+  await page.waitForSelector('#weather-card .wx-main',{timeout:22000});
+  assert.match(await page.locator('#weather-card h3').innerText(),/Palmas/i);
+  assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  assert.match(await page.locator('#weather-card .wx-main').innerText(),/°C/);
+  await page.locator('#advanced-mode').click();
+  await page.waitForSelector('#wx-export-hour');
+  await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('PM2.5'),{},{timeout:22000});
+  assert.equal(await page.locator('#weather-card .wx-day').count(),7);
+  assert.equal(await page.locator('#weather-card .wx-chart').count(),2);
+  assert.ok(await page.locator('#weather-card').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'weather card overflow');
+  await page.locator('#citizen-mode').click();
+  assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  await page.evaluate(()=>map.fire('click',{latlng:L.latLng(51.5074,-0.1278)}));
+  await page.waitForFunction(()=>document.querySelector('#weather-card h3')?.textContent.includes('51.507')&&!!document.querySelector('#weather-card .wx-main'),{},{timeout:22000});
+  await page.route('**/v1/forecast?*',r=>r.abort());
+  await page.evaluate(()=>map.fire('click',{latlng:L.latLng(0,0)}));
+  await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.match(/indisponível|unavailable|no disponible/i),{},{timeout:22000});
+  assert.equal(await page.locator('#weather-card .wx-main').count(),0);
+  await page.unroute('**/v1/forecast?*');
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log(name+' PASS live city weather, citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
+  if(viewport.width===320){await context.close();continue;}
+
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
   assert.ok(await page.evaluate(()=>typeof Globe==='undefined'&&!document.querySelector('script[src*="globe.gl"]')));
   if(touch){
