@@ -12,13 +12,28 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 let browser;
+const liveHosts=new Set(['api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com']);
+const livePayloads=new Map(),capturing=[];
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'},{touch:true,viewport:{width:320,height:700},name:'WEATHER-320'}]){
   const {touch,viewport,name}=mode;
   const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
-  await page.route('**/*',route=>{const u=new URL(route.request().url());return u.origin===base||['unpkg.com','api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com'].includes(u.hostname)?route.continue():route.abort();});
+  if(name==='MOUSE')page.on('response',response=>{
+    const u=new URL(response.url());if(!liveHosts.has(u.hostname)||response.status()!==200)return;
+    capturing.push(response.json().then(body=>{if(!body.error)livePayloads.set(u.href,JSON.stringify(body));}).catch(()=>{}));
+  });
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    if(u.origin===base||u.hostname==='unpkg.com')return route.continue();
+    if(liveHosts.has(u.hostname)){
+      if(name==='MOUSE')return route.continue();
+      const body=livePayloads.get(u.href);
+      return body?route.fulfill({body,contentType:'application/json',headers:{'access-control-allow-origin':'*'}}):route.abort();
+    }
+    return route.abort();
+  });
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.updatedAt&&typeof L!=='undefined',{},{timeout:45000});
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
@@ -33,8 +48,9 @@ try{
   // Real weather endpoint, test the actual citizen/expert controls and city search.
   await page.locator('#weather-open').click();
   await page.locator('#wx-query').fill('Palmas');
+  if(viewport.width===320){let seen=0;await page.route('https://geocoding-api.open-meteo.com/**',route=>++seen===1?route.abort():route.fallback());}
   await page.locator('#wx-find').click();
-  await page.waitForSelector('#wx-results button',{timeout:22000});
+  await page.waitForSelector('#wx-results button',{timeout:24000});
   const palms=page.locator('#wx-results button').filter({hasText:/Tocantins/i}).first();
   assert.ok(await palms.count(),'Palmas (Tocantins) expected from geocoder');
   await palms.click();
@@ -58,7 +74,35 @@ try{
   assert.equal(await page.locator('#weather-card .wx-main').count(),0);
   await page.unroute('**/v1/forecast?*');
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log(name+' PASS live city weather, citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
+  if(name==='MOUSE'){await Promise.all(capturing);for(const host of liveHosts)assert.ok([...livePayloads.keys()].some(url=>new URL(url).hostname===host),'real response missing: '+host);}
+  console.log(name+' PASS '+(name==='MOUSE'?'live provider city weather':'same-run live response replay')+', citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
+
+  // Real provider response was verified separately; test bounded CAP alert logic with precise XML.
+  const capOrigin='https://cap-alerts.s3.amazonaws.com';
+  const capNow=new Date().toISOString(),capFuture=new Date(Date.now()+3600000).toISOString(),capPast=new Date(Date.now()-3600000).toISOString();
+  const candidates=[['fog','Dense fog warning'],['cancel','Cancellation notice'],['heat','Extreme heat warning'],['expired','Expired blizzard warning'],['test','Tsunami test']];
+  function cap(id,event,{type='Alert',status='Actual',expires=capFuture,refs=''}={}) {return '<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>'+id+'</identifier><sender>authority.example</sender><sent>'+capNow+'</sent><status>'+status+'</status><msgType>'+type+'</msgType><scope>Public</scope><references>'+refs+'</references><info><language>en-US</language><event>'+event+'</event><headline>'+event+'</headline><expires>'+expires+'</expires><area><areaDesc>Fixture area</areaDesc></area><severity>Severe</severity><certainty>Likely</certainty></info></alert>';}
+  await page.route(capOrigin+'/**',r=>{
+    const path=new URL(r.request().url()).pathname;
+    if(path==='/unfiltered/rss.xml')return r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:'<rss><channel>'+candidates.map(([id,title])=>'<item><title>'+title+'</title><link>'+capOrigin+'/'+id+'.xml</link></item>').join('')+'</channel></rss>'});
+    const id=path.slice(1,-4),title=candidates.find(x=>x[0]===id)?.[1]||'Unknown';
+    return r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:id==='cancel'?cap(id,title,{type:'Cancel',refs:'authority.example,fog,'+capNow}):id==='expired'?cap(id,title,{expires:capPast}):id==='test'?cap(id,title,{status:'Test'}):cap(id,title)});
+  });
+  await page.locator('#wx-alert-refresh').click();
+  await page.waitForSelector('.wx-risk-item',{timeout:20000});
+  assert.equal(await page.locator('.wx-risk-item').count(),1);
+  assert.match(await page.locator('.wx-risk-item').innerText(),/Extreme heat warning/);
+  assert.match(await page.locator('#wx-alert-status').innerText(),/não confirmada|not confirmed|no confirmada/i);
+  assert.ok(await page.locator('#wx-alerts').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+  assert.match(await page.locator('.wx-risk-item').innerText(),/não confirmada|not confirmed|no confirmada/i);
+  assert.match(await page.locator('#wx-alert-note').innerText(),/GLOBAL/i);
+  await page.unroute(capOrigin+'/**');
+  await page.route(capOrigin+'/**',r=>new URL(r.request().url()).pathname==='/unfiltered/rss.xml'?r.fulfill({contentType:'application/xml',headers:{'access-control-allow-origin':'*'},body:'<rss><channel><item><title>Dense Fog</title><link>'+capOrigin+'/fail.xml</link></item></channel></rss>'}):r.abort());
+  await page.locator('#wx-alert-refresh').click();
+  await page.waitForFunction(()=>document.querySelector('#wx-alert-status').innerText.match(/indisponível|unavailable|no disponible/i),{},{timeout:20000});
+  assert.equal(await page.locator('.wx-risk-item').count(),0);
+  await page.unroute(capOrigin+'/**');
+  console.log(name+' PASS CAP sample: cancels, expiry, tests excluded; public heat message with source and unconfirmed validity');
   if(viewport.width===320){await context.close();continue;}
 
   await page.evaluate(()=>{state.showTemperature=false;state.showSatellite=false;state.showAurora=false;state.showRegions=false;state.showConflicts=false;state.showIss=false;state.showDaylight=false;state.events=[];state.temperatureOnly=false;state.category='all';state.myWorldActive=false;state.priority=false;});
