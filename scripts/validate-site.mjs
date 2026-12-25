@@ -3,6 +3,10 @@ import { constants } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
+import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
+const Ocean=createRequire(import.meta.url)('../ocean-thermal.js');
 import { BRAZIL_STATES } from './brazil-news.mjs';
 
 const root = process.cwd();
@@ -23,7 +27,7 @@ async function json(file) {
 
 async function validateRequiredFiles() {
   const required = [
-    'index.html', 'metodologia.html', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png','mobile-plans.js','mobile-plans.css','adaptive.css',
+    'index.html', 'metodologia.html', 'app.js', 'ocean-thermal.js','ocean-thermal.css','data/ocean-thermal.json','data/air-thermal-native.json','scripts/update-ocean-thermal.py','scripts/hydrate-thermal-assets.mjs', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png','mobile-plans.js','mobile-plans.css','adaptive.css',
     'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'data/snapshot.json', 'data/admin1.json', 'assets/earth-night.jpg',
     'assets/earth-topology.png', 'scripts/update-data.mjs', 'scripts/update-temperature.py'
@@ -242,13 +246,35 @@ async function validateAutomation() {
 }
 
 await validateRequiredFiles();
-validateJavaScriptSyntax(['integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'mobile-plans.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
+validateJavaScriptSyntax(['scripts/hydrate-thermal-assets.mjs','ocean-thermal.js','integrity.js', 'experience.js', 'discovery.js', 'daily.js', 'mobile-plans.js', 'app.js', 'bootstrap.js', 'i18n.js', 'methodology.js', 'scripts/update-data.mjs', 'scripts/validate-site.mjs', 'media-context.js', 'scripts/municipal-news.mjs', 'scripts/iss-photos.mjs', 'scripts/media-feeds.mjs']);
 const html = await validateHtml();
 await validateTranslations(html.index);
 await validateNewsControl();
 await validateDefaultLayers(html.index);
 await validateLocalReferences({ 'index.html': html.index, 'metodologia.html': html.methodology });
 await validateSnapshot();
+try{
+ const manifest=Ocean.manifest(await json('data/ocean-thermal.json'));
+ for(const name of ['sst','anomaly']){
+  const layer=manifest.layers[name], bytes=await readFile(path.join(root,'data',layer.path));
+  assert(createHash('sha256').update(bytes).digest('hex')===layer.sha256,'OISST checksum incorreto: '+name);
+  const decoded=gunzipSync(bytes,{maxOutputLength:Ocean.MAX_BYTES});
+  assert(decoded.length===Ocean.MAX_BYTES,'OISST comprimento incorreto: '+name);
+  let n=0,min=Infinity,max=-Infinity;
+  for(let i=0;i<decoded.length;i+=2){const q=decoded.readInt16LE(i);if(q===Ocean.GRID.missing)continue;n++;min=Math.min(min,q);max=Math.max(max,q);}
+  assert(n===layer.validCells&&Math.abs(min*.01-layer.min)<1e-6&&Math.abs(max*.01-layer.max)<1e-6,'OISST estatísticas incorretas: '+name);
+ }
+ pass('Análise oceânica NOAA: data, grade nativa, máscaras, hashes e limites verificados');
+ const air=Ocean.airManifest(await json('data/air-thermal-native.json')),layer=air.layers.air, bytes=await readFile(path.join(root,'data',layer.path));
+ assert(createHash('sha256').update(bytes).digest('hex')===layer.sha256,'GFS nativo: hash incorreto');
+ const size=Ocean.AIR_GRID.rows*Ocean.AIR_GRID.columns*2;
+ const decoded=gunzipSync(bytes,{maxOutputLength:size});
+ assert(decoded.length===size,'GFS nativo: comprimento incorreto');
+ let n=0,min=Infinity,max=-Infinity;
+ for(let i=0;i<decoded.length;i+=2){const q=decoded.readInt16LE(i);if(q===Ocean.GRID.missing)continue;n++;min=Math.min(min,q);max=Math.max(max,q);}
+ assert(n===layer.validCells&&Math.abs(min*.01-layer.min)<1e-6&&Math.abs(max*.01-layer.max)<1e-6,'GFS nativo: estatísticas incorretas');
+ pass('Temperatura GFS a 2m: grade nativa, rodada, validade, hash e limites');
+}catch(error){fail('OISST: '+error.message);}
 await validateAutomation();
 
 if (errors.length) {

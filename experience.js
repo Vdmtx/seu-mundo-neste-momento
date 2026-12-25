@@ -84,6 +84,7 @@ function setExperienceMode(mode,persist=true){
  experienceMode=mode==='advanced'?'advanced':'citizen';
  document.body.dataset.experience=experienceMode;
  window.SmnmWeather?.mode();
+ window.SmnmThermalMode?.();
  $('#citizen-mode').setAttribute('aria-pressed',String(citizenMode()));
  $('#advanced-mode').setAttribute('aria-pressed',String(!citizenMode()));
  $('#map-filters').open=!citizenMode();
