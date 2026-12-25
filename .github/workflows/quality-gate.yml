@@ -25,7 +25,9 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/smnm-browser" --no-save --no-package-lock playwright@1.55.0
       - name: Testar marcadores 3D com mouse e toque no navegador
         run: node scripts/browser-globe.mjs
+      - name: Testar mapa térmico em desktop e celular
+        run: node scripts/browser-ocean.mjs
       - name: Verificar fontes reais de mídia e NASA (diagnóstico sem publicação)
         run: node scripts/live-media-smoke.mjs
       - name: Validar automação térmica
-        run: python -m py_compile scripts/update-temperature.py
+        run: python -m py_compile scripts/update-temperature.py scripts/update-ocean-thermal.py

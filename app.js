@@ -14,7 +14,7 @@ const CARTO_BASEMAP_KEY = 'cb1_25k6_1_cf2c5e6bbca5260db3c5d1ac';
 const NEWS_MAX_AGE = 24 * 60 * 60 * 1000;
 const state = {
   events: [], sources: new Map(), iss: null, issTrail: [], space: null, temperature: [], temperatureGrid: null, aurora: [], airQuality: [], news: [], conflictNews: [], admin1: [], newsRegions: [], conflictRegions: [],
-  selected: null, selectedRegion: null, category: 'all', priority: false, showTemperature: true, showAurora: false, temperatureOnly: false,
+  thermalMode: 'air', oceanActive: null, selected: null, selectedRegion: null, category: 'all', priority: false, showTemperature: true, showAurora: false, temperatureOnly: false,
   showAir: true, showIss: false, showRegions: false, showConflicts: true, showDaylight: true, showSatellite: true,
   view: 'map', updatedAt: null, snapshot: null, notificationsReady: false, newsQuery: null, selectedConflict: null, expandedGlobeCluster: null,
   myWorld: readMyWorld(), myWorldActive: false, detailRegion: null
@@ -119,7 +119,7 @@ async function loadSnapshot() {
     state.snapshot = next;
     state.airQuality = next.airQuality || [];
     renderLocalAir();
-    state.temperatureGrid = next.temperatureGrid || null;
+    state.temperatureGrid = next.temperatureGrid || null; if(thermalPoint&&!oceanMode())void loadNativeAir();
     state.temperature = [];
     state.news = next.news || [];
     state.conflictNews = next.conflictNews || [];
@@ -245,7 +245,140 @@ async function loadSpace() {
   $('#aurora-status').textContent = state.showAurora ? t('layer.auroraCells', { count: state.aurora.length }) : t('status.auroraOff'); renderGlobeData();
 }
 
+const oceanText=key=>SmnmOcean.text(key), oceanMode=()=>state.thermalMode!=='air';
+let oceanManifest=null, oceanManifestPromise=null, oceanManifestChecked=0, oceanManifestError=false, oceanRequest=0, oceanGrids=new Map(), oceanLoading=false, thermalPoint=null, comparison=null;
+function activeThermalData(){return oceanMode()?state.oceanActive:state.temperatureGrid}
+function cachedOcean(layer,meta){return oceanGrids.get(meta?.layers?.[layer]?.sha256)?.values||null}
+async function getOceanManifest(){
+ if(oceanManifest&&Date.now()-oceanManifestChecked<refresh.temperature)return oceanManifest;
+ if(oceanManifestPromise)return oceanManifestPromise;
+ oceanManifestPromise=(async()=>{
+  try{
+   const next=SmnmOcean.manifest(await json('data/ocean-thermal.json',12000));
+   if(oceanManifest&&Date.parse(next.observedAt)<Date.parse(oceanManifest.observedAt))throw Error('Older ocean manifest');
+   if(!oceanManifest||next.layers.sst.sha256!==oceanManifest.layers.sst.sha256||next.layers.anomaly.sha256!==oceanManifest.layers.anomaly.sha256){oceanGrids.clear();comparison=null;}
+   oceanManifest=next;oceanManifestError=false;oceanManifestChecked=Date.now();return next;
+  }catch(error){oceanManifestError=true;if(oceanManifest){oceanManifestChecked=Date.now()-refresh.temperature+5*60000;return oceanManifest;}throw error;}
+  finally{oceanManifestPromise=null;}
+ })();
+ return oceanManifestPromise;
+}
+async function getOceanLayer(meta,layer){
+ const item=meta.layers[layer],key=item.sha256;
+ if(oceanGrids.has(key))return oceanGrids.get(key).promise;
+ const entry={values:null,promise:null};
+ entry.promise=(async()=>{
+  const response=await timeoutFetch('data/'+item.path,{},18000);
+  if(!response.ok)throw Error('HTTP '+response.status);
+  if(!response.body)throw Error('OISST response body unavailable');
+  const zipped=await SmnmOcean.bounded(response.body,SmnmOcean.MAX_BYTES+65536);
+  const grid=await SmnmOcean.decode(zipped,item);
+  entry.values=grid;return grid;
+ })().catch(error=>{if(oceanGrids.get(key)===entry)oceanGrids.delete(key);throw error;});
+ oceanGrids.set(key,entry);return entry.promise;
+}
+function thermalModeChanged(next){
+ if(next==='anomaly'&&citizenMode())next='sst';
+ if(!['air','sst','anomaly'].includes(next))next='air';
+ state.thermalMode=next;state.showTemperature=true;$('#temperature-toggle').checked=true;
+ state.oceanActive=null;comparison=null;oceanLoading=false;oceanRequest++;
+ $('#thermal-mode').value=next;$('#temperature-readout').hidden=true;
+ renderThermalPoint();renderGlobeData();if(state.view==='globe')updateTemperaturePresentation();loadTemperature();
+}
+function syncThermalControls(){
+ const select=$('#thermal-mode');if(!select)return;
+ $('#thermal-mode-label').textContent=oceanText('label');
+ for(const option of select.options){option.textContent=oceanText(option.value);if(option.value==='anomaly')option.disabled=option.hidden=citizenMode()}
+ if(citizenMode()&&state.thermalMode==='anomaly'){thermalModeChanged('sst');return;}
+ select.value=state.thermalMode;renderThermalPoint();if(temperatureVisible()&&activeThermalData())updateTemperaturePresentation();if(oceanMode()&&thermalPoint&&!citizenMode())void loadOceanComparison();
+}
+window.SmnmThermalMode=syncThermalControls;
+function oceanStatus(){
+ if(!state.oceanActive)return oceanText(oceanLoading?'loading':'unavailable');
+ const meta=state.oceanActive.meta;
+ return oceanText(state.thermalMode)+' · '+SmnmOcean.description(meta)+(oceanManifestError?' · '+oceanText('sourceError'):'');
+}
+async function loadOceanChoice(){
+ const mode=state.thermalMode, request=++oceanRequest, prior=state.oceanActive?.mode===mode?state.oceanActive:null;
+ oceanLoading=true;$('#temperature-status').textContent=oceanStatus();updateTemperaturePresentation();renderThermalPoint();
+ try{
+  const meta=await getOceanManifest();
+  if(request!==oceanRequest||!temperatureVisible())return;
+  const grid=await getOceanLayer(meta,mode);
+  if(request!==oceanRequest||!temperatureVisible())return;
+  state.oceanActive={meta,grid,mode};oceanLoading=false;
+  source('ocean-thermal','NOAA/NCEI OISST v2.1',true,meta.layers[mode].validCells,oceanManifestError?oceanText('sourceError'):'',meta.sourcePublishedAt,Math.max(0,SmnmOcean.STALE_MS-(Date.parse(meta.sourcePublishedAt)-Date.parse(meta.observedAt))));
+ }catch(error){if(request!==oceanRequest)return;state.oceanActive=prior;oceanLoading=false;
+  oceanManifestError=true;
+  if(prior)source('ocean-thermal','NOAA/NCEI OISST v2.1',true,prior.meta.layers[mode].validCells,oceanText('sourceError'),prior.meta.sourcePublishedAt,Math.max(0,SmnmOcean.STALE_MS-(Date.parse(prior.meta.sourcePublishedAt)-Date.parse(prior.meta.observedAt))));
+  else source('ocean-thermal','NOAA/NCEI OISST v2.1',false,0,error.message);
+ }
+ if(request!==oceanRequest)return;
+ $('#temperature-status').textContent=oceanStatus();renderGlobeData();updateTemperaturePresentation();renderThermalPoint();
+ if(thermalPoint&&!citizenMode())void loadOceanComparison();
+}
+async function loadOceanComparison(){
+ const active=state.oceanActive,point=thermalPoint;
+ if(!oceanMode()||citizenMode()||!active||!point||!temperatureVisible())return;
+ if(!Number.isFinite(SmnmOcean.value(active.grid,point.lat,point.lon)))return;
+ try{
+  const [sst,anomaly]=await Promise.all([getOceanLayer(active.meta,'sst'),getOceanLayer(active.meta,'anomaly')]);
+  if(thermalPoint!==point||state.oceanActive!==active||citizenMode()||!temperatureVisible())return;
+  comparison={active,point,sst:SmnmOcean.value(sst,point.lat,point.lon),anomaly:SmnmOcean.value(anomaly,point.lat,point.lon)};
+  renderThermalPoint();
+ }catch{/* If either independent layer is unavailable, no invented comparison. */}
+}
+let airNativeCache=null, airNativeLoading=null, airNativeFailedKey='', airNativeFailedAt=0;
+function currentNativeAir(){
+ const base=state.temperatureGrid,meta=airNativeCache?.meta;
+ return base?.modelRun===meta?.modelRun&&base?.observedAt===meta?.observedAt&&meta?airNativeCache:null;
+}
+function airPointValue(lat,lon){
+ const native=currentNativeAir(),value=SmnmOcean.airValue(native?.grid,lat,lon);
+ return Number.isFinite(value)?{value,step:.25}:{value:airTemperatureAt(lat,lon),step:state.temperatureGrid?.step};
+}
+async function loadNativeAir(){
+ const base=state.temperatureGrid;if(!base?.modelRun||base.nativeResolution!==.25||!thermalPoint||oceanMode()||!temperatureVisible()||currentNativeAir())return;
+ const key=base.modelRun+'|'+base.observedAt;
+ if(airNativeLoading===key||airNativeFailedKey===key&&Date.now()-airNativeFailedAt<300000)return;
+ airNativeLoading=key;
+ try{
+  const meta=SmnmOcean.airManifest(await json('data/air-thermal-native.json',10000));
+  if(meta.modelRun!==base.modelRun||meta.observedAt!==base.observedAt)throw Error('Native grid does not match snapshot');
+  const item=meta.layers.air,response=await timeoutFetch('data/'+item.path,{},18000);
+  if(!response.ok||!response.body)throw Error('Native air HTTP '+response.status);
+  const zipped=await SmnmOcean.bounded(response.body,SmnmOcean.AIR_GRID.rows*SmnmOcean.AIR_GRID.columns*2+65536);
+  const grid=await SmnmOcean.decode(zipped,item,SmnmOcean.AIR_GRID);
+  if(state.temperatureGrid?.modelRun===base.modelRun&&state.temperatureGrid?.observedAt===base.observedAt){
+   airNativeCache={meta,grid};renderThermalPoint();
+  }
+ }catch{airNativeFailedKey=key;airNativeFailedAt=Date.now();}finally{if(airNativeLoading===key)airNativeLoading=null;}
+}
+function selectThermalPoint(lat,lon){thermalPoint={lat,lon};comparison=null;renderThermalPoint();if(oceanMode()&&!citizenMode())void loadOceanComparison();else if(!oceanMode())void loadNativeAir();}
+function renderThermalPoint(){
+ const host=$('#thermal-point');if(!host)return;
+ host.hidden=!thermalPoint||!temperatureVisible();if(host.hidden){if(!temperatureVisible())$('#temperature-readout').hidden=true;return;}
+ const {lat,lon}=thermalPoint, active=activeThermalData(), mode=state.thermalMode;
+ const localAir=oceanMode()?null:airPointValue(lat,lon),val=localAir?localAir.value:temperatureAt(lat,lon), title=$('#thermal-point-value'), meta=$('#thermal-point-meta'), detail=$('#thermal-comparison');
+ title.textContent=oceanText(mode)+' · '+(Number.isFinite(val)?SmnmOcean.format(val,mode==='anomaly'):oceanText(oceanMode()?(oceanLoading?'loading':active?'noPoint':'unavailable'):'airUnavailable'));
+ if(state.view==='globe'||state.lightMap||matchMedia('(pointer:coarse)').matches||$('#map-frame').classList.contains('expanded')){
+  const readout=$('#temperature-readout');readout.textContent=title.textContent;readout.hidden=false;
+ }
+ const coord=oceanText('point')+' '+lat.toFixed(2)+'°, '+normalizeLon(lon).toFixed(2)+'°';
+ meta.textContent=coord+(active?' · '+(oceanMode()?SmnmOcean.description(active.meta)+(oceanManifestError?' · '+oceanText('sourceError'):''):(localAir?.step===.25&&currentNativeAir()?currentNativeAir().meta.source:active.source||'NOAA GFS')+' · '+oceanText('approx')+' · '+fmtTime(active.observedAt,true)+' · '+oceanText('airGrid')+' '+(localAir?.step||active.step)+'°'):'');
+ detail.hidden=!oceanMode()||citizenMode()||!active;
+ if(!detail.hidden){
+  $('#thermal-comparison-title').textContent=oceanText('detail');
+  $('#thermal-comparison-note').textContent=oceanText('ice');
+  $('#thermal-source-link').textContent=oceanText('source');$('#thermal-enso-link').textContent=oceanText('enso');
+  const row=comparison?.point===thermalPoint&&comparison?.active===active?comparison:null;
+  const show=Number.isFinite(row?.sst)&&Number.isFinite(row?.anomaly);
+  $('#thermal-comparison-values').textContent=show?oceanText('sst')+' '+SmnmOcean.format(row.sst)+' · '+oceanText('climate')+' ≈ '+SmnmOcean.format(row.sst-row.anomaly)+' · '+oceanText('difference')+' '+SmnmOcean.format(row.anomaly,true):'';
+  const meter=$('#thermal-anomaly-meter');meter.hidden=!show;if(show){meter.value=row.anomaly;meter.setAttribute('aria-label',oceanText('difference')+' '+SmnmOcean.format(row.anomaly,true));}
+ }
+}
 function temperatureVisible() { return state.showTemperature || state.temperatureOnly; }
+
 
 function setTemperatureOnly(active) {
   state.temperatureOnly = active;
@@ -260,8 +393,9 @@ function setTemperatureOnly(active) {
 
 async function loadTemperature() {
   if (!temperatureVisible()) return;
-  if (!state.temperatureGrid) { $('#temperature-status').textContent = t('layer.tempUnavailable'); renderGlobeData(); return; }
-  $('#temperature-status').textContent = temperatureStatus(); renderGlobeData();
+  if (oceanMode()) return loadOceanChoice();
+  if (!state.temperatureGrid) { $('#temperature-status').textContent = t('layer.tempUnavailable'); renderGlobeData(); renderThermalPoint(); return; }
+  $('#temperature-status').textContent = temperatureStatus(); renderGlobeData(); updateTemperaturePresentation(); if(thermalPoint)void loadNativeAir();
 }
 
 async function loadAdmin1(options = {}) {
@@ -667,6 +801,7 @@ function temperatureGridPoints(grid) {
   });
 }
 function temperatureStatus() {
+  if(oceanMode())return oceanStatus();
   const grid = state.temperatureGrid;
   if (!grid) return t('layer.tempUnavailable');
   const details = temperatureDetails(grid);
@@ -691,7 +826,8 @@ function interpolateTemperatureColor(value, alpha = 158) {
   const ratio = Math.max(0, Math.min(1, (value - lower[0]) / Math.max(.001, upper[0] - lower[0])));
   return [...lower[1].map((channel, index) => Math.round(channel + (upper[1][index] - channel) * ratio)), alpha];
 }
-function temperatureAt(lat, lon) {
+function temperatureAt(lat,lon){return oceanMode()?SmnmOcean.value(state.oceanActive?.grid,lat,lon):airTemperatureAt(lat,lon)}
+function airTemperatureAt(lat, lon) {
   const grid = state.temperatureGrid;
   if (!grid?.values?.length) return null;
   const boundedLat = Math.max(grid.latMin, Math.min(grid.latMax, lat));
@@ -720,12 +856,12 @@ function createTemperatureFieldLayer() {
       if(!size.x||!size.y||state.view!=='map')return;
       const pos=this._map.getPixelOrigin();
       const key=[size.x,size.y,topLeft.x,topLeft.y,pos.x,pos.y,this._map.getZoom(),state.lightMap,currentTheme()].join(':');
-      if(this._lastFrame===key&&this._lastData===state.temperatureGrid)return;
-      this._lastFrame=key;this._lastData=state.temperatureGrid;
+      const data=activeThermalData();if(this._lastFrame===key&&this._lastData===data)return;
+      this._lastFrame=key;this._lastData=data;
       L.DomUtil.setPosition(this._canvas,topLeft); this._canvas.width = Math.max(1, size.x); this._canvas.height = Math.max(1, size.y); this._draw(size);
     },
     _draw(size) {
-      if (!temperatureVisible() || !state.temperatureGrid) return;
+      if (!temperatureVisible() || !activeThermalData()) return;
       const scale = state.lightMap ? 9 : 4, width = Math.max(1, Math.ceil(size.x / scale)), height = Math.max(1, Math.ceil(size.y / scale));
       const field = document.createElement('canvas'); field.width = width; field.height = height; const context = field.getContext('2d'), image = context.createImageData(width, height), temperatures = new Float32Array(width * height), zoom = this._map.getZoom(), origin = this._map.getPixelOrigin().add(this._map.containerPointToLayerPoint([0,0]));
       // Leaflet's Mercator longitude and latitude axes are independent.
@@ -737,10 +873,10 @@ function createTemperatureFieldLayer() {
           const temperature=temperatureAt(lat,lon[x]),index=y*width+x;
           if(!Number.isFinite(temperature)){temperatures[index]=NaN;continue}
           temperatures[index]=temperature;
-          image.data.set(temperaturePalette[Math.max(0,Math.min(1100,Math.round(temperature*10)+550))],index*4);
+          image.data.set(oceanMode()?SmnmOcean.rgba(state.thermalMode,temperature):temperaturePalette[Math.max(0,Math.min(1100,Math.round(temperature*10)+550))],index*4);
         }
       }
-      context.putImageData(image, 0, 0); const output = this._canvas.getContext('2d'); output.imageSmoothingEnabled = true; output.drawImage(field, 0, 0, size.x, size.y); if(!state.lightMap)drawTemperatureContours(output, temperatures, width, height, scale);
+      context.putImageData(image, 0, 0); const output = this._canvas.getContext('2d'); output.imageSmoothingEnabled = !oceanMode(); output.drawImage(field, 0, 0, size.x, size.y); if(!state.lightMap&&!oceanMode())drawTemperatureContours(output, temperatures, width, height, scale);
     }
   });
   return new FieldLayer();
@@ -770,23 +906,32 @@ function drawTemperatureContours(context, temperatures, width, height, scale) {
 }
 function updateTemperatureReadout(latlng) {
   const readout = $('#temperature-readout'); if (!readout || !temperatureVisible() || state.view !== 'map') { if (readout) readout.hidden = true; return; }
-  const value = temperatureAt(latlng.lat, latlng.lng); if (!Number.isFinite(value)) { readout.hidden = true; return; }
-  readout.textContent = t('temperature.readout', { value: value.toFixed(1), time: fmtTime(state.temperatureGrid.observedAt) }); readout.hidden = false;
+  const localAir=oceanMode()?null:airPointValue(latlng.lat,latlng.lng),value=localAir?localAir.value:temperatureAt(latlng.lat,latlng.lng);
+  if(oceanMode()){readout.textContent=state.oceanActive?oceanText(state.thermalMode)+' · '+(Number.isFinite(value)?SmnmOcean.format(value,state.thermalMode==='anomaly'):oceanText('noPoint')):oceanText(oceanLoading?'loading':'unavailable');readout.hidden=false;return;}
+  if (!Number.isFinite(value)) { readout.hidden = true; return; }
+  readout.textContent = SmnmOcean.format(value)+' · '+oceanText('approx')+' · '+(localAir.step===.25&&currentNativeAir()?currentNativeAir().meta.source:state.temperatureGrid.source||'NOAA GFS')+' · '+fmtTime(state.temperatureGrid.observedAt)+' · '+localAir.step+'°'; readout.hidden = false;
 }
 function updateTemperaturePresentation() {
-  const active = Boolean(temperatureVisible() && state.temperatureGrid), mapActive = Boolean(map && state.view === 'map' && active);
+  const active = Boolean(temperatureVisible() && activeThermalData()), mapActive = Boolean(map && state.view === 'map' && active);
   if (mapActive && !map.hasLayer(temperatureLayer)) temperatureLayer.addTo(map); else if (!mapActive && temperatureLayer && map.hasLayer(temperatureLayer)) temperatureLayer.remove();
   if (mapActive) temperatureLayer.redraw();
   const legend = $('#temperature-legend');
   if (legend) {
-    legend.hidden = !active;
-    if (active) {
-      const title = legend.querySelector('[data-i18n="temperature.legend"]');
-      if (title) title.textContent = t('temperature.legendDetail', temperatureDetails(state.temperatureGrid));
+    legend.hidden = !temperatureVisible()||(!active&&!oceanMode());
+    const title=legend.querySelector('[data-i18n="temperature.legend"]'), bar=legend.querySelector('.temperature-scale'),ticks=legend.querySelector('.temperature-ticks');
+    if(oceanMode()){
+     if(title)title.textContent=oceanStatus()+' · '+oceanText('ice');
+     bar.style.background=SmnmOcean.gradient(state.thermalMode);
+     ticks.replaceChildren(...(state.thermalMode==='sst'?['−2','5','15','25','35 °C']:['≤−5','−3','−1','0','+1','+3','≥+5 °C']).map(x=>Object.assign(document.createElement('b'),{textContent:x})));
+     bar.hidden=ticks.hidden=!active;
+    }else if(active){
+     if(title)title.textContent=t('temperature.legendDetail',temperatureDetails(state.temperatureGrid));
+     bar.style.background='';bar.hidden=ticks.hidden=false;
+     ticks.replaceChildren(...['−40','−20','0','20','40','50 °C'].map(x=>Object.assign(document.createElement('b'),{textContent:x})));
     }
   }
   const readout = $('#temperature-readout'); if (readout && !mapActive) readout.hidden = true;
-  updateGlobeTexture();
+  renderThermalPoint();updateGlobeTexture();
 }
 
 function auroraAlpha(intensity) { return Math.max(.035, Math.min(.72, .025 + Number(intensity || 0) / 115)); }
@@ -902,11 +1047,29 @@ function temperatureGlobeUrl() {
   if (grid.texture) return `${grid.texture}?v=${encodeURIComponent(grid.modelRun || grid.observedAt || grid.generatedAt || '')}`;
   return browserTemperatureTexture();
 }
+let oceanTextureCache=null;
+function oceanGlobeTexture(active){
+ const key=active.meta.layers[active.mode].sha256+'-'+state.lightMap;
+ if(oceanTextureCache?.key===key)return oceanTextureCache.promise;
+ const promise=(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=state.lightMap?720:1440;canvas.height=canvas.width/2;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#122733';ctx.fillRect(0,0,canvas.width,canvas.height);
+  try{ctx.drawImage(await loadTextureImage('assets/earth-night.jpg'),0,0,canvas.width,canvas.height)}catch{}
+  const overlay=document.createElement('canvas');overlay.width=canvas.width;overlay.height=canvas.height;const oc=overlay.getContext('2d'),im=oc.createImageData(overlay.width,overlay.height);
+  for(let y=0;y<overlay.height;y++)for(let x=0;x<overlay.width;x++){
+   const lat=90-(y+.5)*180/overlay.height,lon=-180+(x+.5)*360/overlay.width;
+   const v=SmnmOcean.value(active.grid,lat,lon);if(Number.isFinite(v))im.data.set(SmnmOcean.rgba(active.mode,v),(y*overlay.width+x)*4);
+  }
+  oc.putImageData(im,0,0);ctx.drawImage(overlay,0,0);return canvas.toDataURL('image/jpeg',.88);
+ })().catch(()=>null);
+ oceanTextureCache={key,promise};return promise;
+}
 async function updateGlobeTexture() {
   if (!globe || state.view!=='globe') return;
-  auroraTextureRequest++;
-  const next = (temperatureVisible() ? temperatureGlobeUrl() : null) || globeBaseUrl();
-  if (next && next !== activeGlobeTexture) { activeGlobeTexture = next; globe.globeImageUrl(next); }
+  const req=++auroraTextureRequest;
+  const next = temperatureVisible()&&oceanMode()&&state.oceanActive?await oceanGlobeTexture(state.oceanActive):(temperatureVisible()&&!oceanMode()?temperatureGlobeUrl():null)||globeBaseUrl();
+  if(req!==auroraTextureRequest||state.view!=='globe')return;
+  const url=next||globeBaseUrl();if(url&&url!==activeGlobeTexture){activeGlobeTexture=url;globe.globeImageUrl(url);}
 }
 function airColor(value) { if (value <= 50) return '#55e58d'; if (value <= 100) return '#f0d95f'; if (value <= 150) return '#ff9e44'; if (value <= 200) return '#ff455d'; if (value <= 300) return '#a45cff'; return '#7b1734'; }
 function normalizeLon(lon) { return ((lon + 540) % 360) - 180; }
@@ -1210,7 +1373,7 @@ function renderGlobeData() {
   if (!state.temperatureOnly && state.showRegions && globe) iconPoints.push(...state.newsRegions.slice(0, 80).map(region => ({ ...region, selected: region === state.selectedRegion, color: region === state.selectedRegion ? '#c7ff4a' : region.municipal ? '#ffb454' : '#60e6da' })));
   if (!state.temperatureOnly && state.showConflicts && globe) iconPoints.push(...state.conflictRegions.slice(0, 30).map(point => ({ ...point, selected: point === state.selectedConflict, color: point === state.selectedConflict ? '#c7ff4a' : '#ff9e44' })));
   const environmental = environmentPoints();
-    updateGlobeTexture();
+    updateTemperaturePresentation();
     globe.pointsData(environmental);
     globe.polygonsData(auroraGlobeSurface());
     globe.htmlElementsData([]);
@@ -1248,6 +1411,7 @@ function renderLocalAir(lat, lon) {
 }
 async function loadWeather(lat, lon, name) {
   if(!SmnmIntegrity.coord({lat,lon}))return;
+  selectThermalPoint(lat,lon);
   // Keep the existing nearby snapshot AQI indicator distinct from local model estimates.
   renderLocalAir(lat,lon);
   const ok=await SmnmWeather.load(lat,lon,name);
@@ -1272,6 +1436,7 @@ async function loadNews(term, lat = null, lon = null, country = '') {
 function setEnvironment(kind, active) {
   const stateKey = `show${kind[0].toUpperCase()}${kind.slice(1)}`;
   state[stateKey] = active;
+  if(kind==='temperature'&&!active){oceanRequest++;oceanLoading=false;}
   $(`#${kind}-toggle`).checked = active;
   if (!temperatureVisible()) $('#temperature-status').textContent = t('status.temperatureOff');
   if (!state.showAurora) $('#aurora-status').textContent = t('status.auroraOff');
@@ -1279,7 +1444,7 @@ function setEnvironment(kind, active) {
   if (temperatureVisible()) loadTemperature();
   if (state.showAurora) $('#aurora-status').textContent = t('layer.auroraCells', { count: state.aurora.length });
   if (state.showAir) $('#air-status').textContent = state.airQuality.length ? t('layer.airPoints', { count: state.airQuality.length }) : t('layer.airUnavailable');
-  renderLocalAir(); renderGlobeData();
+  renderLocalAir(); renderGlobeData(); updateTemperaturePresentation();
 }
 
 function satelliteDate() { const date = new Date(Date.now() - 86400000); return date.toISOString().slice(0, 10); }
@@ -1352,6 +1517,9 @@ function bind() {
   for(const id of ['event-dialog','conflict-dialog','news-dialog']) $( '#'+id ).addEventListener('close',event=>event.currentTarget.querySelectorAll('iframe.report-player').forEach(frame=>frame.remove()));
   $('#temperature-only-button').onclick = () => setTemperatureOnly(!state.temperatureOnly);
   $('#temperature-toggle').onchange = event => setEnvironment('temperature', event.target.checked);
+  $('#thermal-mode').onchange=event=>thermalModeChanged(event.target.value);
+  window.addEventListener('languagechange',syncThermalControls);
+  syncThermalControls();
   $('#aurora-toggle').onchange = event => setEnvironment('aurora', event.target.checked);
   $('#air-toggle').onchange = event => setEnvironment('air', event.target.checked);
   const toggleRegions = async active => { state.showRegions = active; $('#regions-toggle').checked = active; $('#regions-button').textContent = active ? t('stage.regionsActive') : t('stage.regions'); $('#regions-button').setAttribute('aria-pressed', String(active)); if (active) await loadAdmin1(); else $('#region-status').textContent = t('status.regionsOff'); renderGlobeData(); };

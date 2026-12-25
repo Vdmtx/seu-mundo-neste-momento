@@ -37,6 +37,7 @@
   <link rel="apple-touch-icon" href="icon-192.png?v=44">
   <link rel="stylesheet" href="smnm.css?v=44">
   <link rel="stylesheet" href="weather-panel.css?v=2">
+  <link rel="stylesheet" href="ocean-thermal.css?v=1">
 </head>
 <body data-experience="citizen">
   <div class="app-shell">
@@ -130,6 +131,7 @@
             <button id="refresh-button" class="technical-only" type="button" data-i18n="stage.refresh">↻ ATUALIZAR</button>
           </div>
         </div>
+        <div class="thermal-controls"><label for="thermal-mode" id="thermal-mode-label">Mapa térmico</label><select id="thermal-mode"><option value="air">Ar a 2 m</option><option value="sst">Superfície do oceano</option><option value="anomaly">Anomalia oceânica</option></select></div>
         <div id="map-frame">
           <div id="map-tools">
             <button type="button" id="map-pan" hidden></button>
@@ -148,6 +150,7 @@
           <div id="temperature-readout" class="temperature-readout" aria-live="polite" hidden></div>
         </div>
         </div>
+        <section id="thermal-point" class="thermal-point" aria-live="polite" hidden><strong id="thermal-point-value"></strong><small id="thermal-point-meta"></small><div id="thermal-comparison" class="thermal-comparison technical-only" hidden><b id="thermal-comparison-title"></b><span id="thermal-comparison-values"></span><meter id="thermal-anomaly-meter" min="-12" max="12" low="-1" high="1" optimum="0" value="0"></meter><small id="thermal-comparison-note" class="thermal-note"></small><a id="thermal-source-link" href="https://www.ncei.noaa.gov/products/optimum-interpolation-sst" target="_blank" rel="noopener noreferrer"></a><a id="thermal-enso-link" href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml" target="_blank" rel="noopener noreferrer"></a></div></section>
         <div class="layer-status technical-only">
           <span id="temperature-status" data-i18n="status.temperatureOff">TEMPERATURA: DESATIVADA</span>
           <span id="aurora-status" data-i18n="status.auroraOff">AURORA: DESATIVADA</span>
@@ -449,11 +452,12 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="integrity.js?v=44"></script>
   <script src="media-context.js?v=6"></script>
-  <script src="experience.js?v=3"></script>
+  <script src="experience.js?v=4"></script>
   <script src="discovery.js?v=3"></script>
   <script src="weather-panel.js?v=2"></script>
   <script src="weather-risks.js?v=1"></script>
-  <script src="app.js?v=47"></script>
+  <script src="ocean-thermal.js?v=1"></script>
+  <script src="app.js?v=48"></script>
   <script src="daily.js?v=45"></script>
   <script src="mobile-plans.js?v=41"></script>
 </body>

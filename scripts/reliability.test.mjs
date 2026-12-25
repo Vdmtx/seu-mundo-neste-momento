@@ -81,7 +81,7 @@ test('modo Só temperatura limpa as esferas e outras sobreposições, sem altera
   let removed = 0;
   const context = vm.createContext({
     state, globe, renderGlobeMarkers: rows => { layers.htmlElementsData = rows; }, map: null, mapMarkers: [{ remove: () => removed++ }], $: key => controls[key], t: key => key, airColor: () => '#666', severityColors: {},
-    updateGlobeTexture() {}, auroraGlobeSurface: () => [], terminatorPath: () => 'terminator',
+    updateGlobeTexture() {}, updateTemperaturePresentation() {}, auroraGlobeSurface: () => [], terminatorPath: () => 'terminator',
     toggleSatellite() {}, loadTemperature() {}, filteredEvents: () => [ev], clusterGlobeEvents: e => e, displayEventTitle: () => '',
   });
   vm.runInContext(block('temperatureVisible','loadTemperature').replace(/async $/, '') + block('environmentPoints','renderMapRegions') + block('renderGlobeData','focusCoordinate'), context);

@@ -1,0 +1,15 @@
+/* Independent thermal selector and touch-friendly persistent readings. */
+.thermal-controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:4px 0 8px;min-width:0;color:inherit;font:600 12px/1.4 system-ui,sans-serif}
+.thermal-controls select{min-height:42px;max-width:100%;font:600 13px/1.2 system-ui,sans-serif;color:#edf7f5;background:#102733;border:1px solid #496778;border-radius:7px;padding:6px 12px;cursor:pointer}
+html[data-theme="light"] .thermal-controls select{color:#162f39;background:#f5fafb;border-color:#91a5ad}
+.thermal-point{margin:8px 0;padding:10px 12px;border:1px solid #496778;border-radius:9px;overflow-wrap:anywhere;font:500 13px/1.5 system-ui,sans-serif}
+.thermal-point[hidden],.thermal-comparison[hidden]{display:none!important}
+.thermal-point strong{display:block;font-size:16px}
+.thermal-point small{display:block;opacity:.88}
+.thermal-comparison{display:grid;gap:6px;margin-top:9px}
+.thermal-comparison meter{width:min(340px,100%);max-width:100%}
+.thermal-comparison a{color:inherit;text-decoration:underline}
+.thermal-point .thermal-note{font-size:12px}
+
+#map-frame .temperature-readout{font:600 12px/1.4 system-ui,sans-serif;letter-spacing:0;max-width:min(82%,360px);overflow-wrap:anywhere}
+#temperature-legend>span{font-size:9px;letter-spacing:.015em;line-height:1.3}

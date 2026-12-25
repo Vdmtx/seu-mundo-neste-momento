@@ -9,6 +9,8 @@ publicados são preservados e o coletor JavaScript mantém sua contingência.
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import os
 import sys
@@ -23,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA_FILE = ROOT / "data" / "temperature.json"
 TEXTURE_FILE = ROOT / "data" / "temperature-globe.webp"
+AIR_NATIVE_FILE = ROOT / "data" / "air-thermal-native.json"
 EARTH_FILE = ROOT / "assets" / "earth-night.jpg"
 NOMADS = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
 
@@ -36,6 +39,48 @@ def previous_metadata() -> dict:
         return json.loads(DATA_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def native_ready(previous):
+    try:
+        meta=json.loads(AIR_NATIVE_FILE.read_text())
+        item=meta["layers"]["air"]
+        return (meta["modelRun"]==previous["modelRun"] and meta["observedAt"]==previous["observedAt"] and hashlib.sha256((AIR_NATIVE_FILE.parent/item["path"]).read_bytes()).hexdigest()==item["sha256"])
+    except (OSError,ValueError,KeyError,TypeError):
+        return False
+
+def atomic_bytes(path, payload):
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        f.write(payload)
+        temp=Path(f.name)
+    try:
+        os.chmod(temp,0o644)
+        os.replace(temp,path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+def native_air(values, lat, lon, run, valid, forecast_hour, source_url=None):
+    import numpy as np
+    if values.shape!=(721,1440) or not np.allclose(lat[:,0],np.arange(90,-90.001,-.25)) or not np.allclose(lon[0],np.arange(0,360,.25)):
+        raise ValueError("Grade nativa GFS fora do contrato")
+    # GFS node coordinates: 90..-90 latitude, 0..359.75 longitude.
+    rotated=np.concatenate((values[:,720:],values[:,:720]),axis=1)
+    finite=np.isfinite(rotated); packed=np.where(finite,np.rint(np.nan_to_num(rotated,nan=0.0)*100),-32768)
+    if np.any(finite & ((packed < -10000)|(packed>7000))) or finite.sum()<1_000_000:
+        raise ValueError("Campo de temperatura GFS fora da faixa plausível")
+    packed=packed.astype("<i2")
+    payload=gzip.compress(packed.tobytes(),compresslevel=7,mtime=0)
+    digest=hashlib.sha256(payload).hexdigest();date=valid.strftime("%Y%m%d%H")
+    name=f"air-temperature-{date}-{digest[:12]}.i16.gz"
+    vv=packed[finite]
+    meta={"schemaVersion":1,"source":"NOAA/NCEP GFS","sourceFileUrl":source_url or gfs_url(run,forecast_hour),"kind":"model_estimate","observedAt":iso_utc(valid),"modelRun":iso_utc(run),"generatedAt":iso_utc(datetime.now(timezone.utc)),"forecastHour":forecast_hour,"grid":{"rows":721,"columns":1440,"lat0":90,"lon0":-180,"latStep":-.25,"lonStep":.25,"scale":.01,"missing":-32768,"encoding":"int16-le-gzip"},"layers":{"air":{"path":name,"unit":"°C","sha256":digest,"validCells":int(vv.size),"min":round(float(vv.min())*.01,2),"max":round(float(vv.max())*.01,2)}}}
+    atomic_bytes(AIR_NATIVE_FILE.parent/name,payload)
+    atomic_bytes(AIR_NATIVE_FILE,(json.dumps(meta,ensure_ascii=False,separators=(",",":"))+"\n").encode())
+    cutoff=(valid-timedelta(days=1)).strftime("%Y%m%d%H")
+    for file in AIR_NATIVE_FILE.parent.glob("air-temperature-*.i16.gz"):
+        pieces=file.name.split("-")
+        if len(pieces)==4 and pieces[2].isdigit() and pieces[2]<cutoff:file.unlink()
+    print("GFS nativo:", name, len(payload), int(vv.size))
 
 
 def candidate_runs(now: datetime):
@@ -69,7 +114,7 @@ def download_latest(previous: dict) -> tuple[Path, datetime, int] | None:
         run_iso = iso_utc(run)
         forecast_hour = min(120, max(0, int((now - run).total_seconds() // 3600)))
         # Só paramos no ciclo já publicado depois de testar todos os mais novos.
-        if run_iso == current_run and forecast_hour == current_forecast_hour and TEXTURE_FILE.exists():
+        if run_iso == current_run and forecast_hour == current_forecast_hour and TEXTURE_FILE.exists() and native_ready(previous):
             print(f"temperatura: rodada {run_iso} f{forecast_hour:03d} já publicada")
             return None
         request = urllib.request.Request(
@@ -126,6 +171,10 @@ def render_temperature(grib_path: Path, run: datetime, forecast_hour: int) -> di
     # O GFS chega de 0..360°. A textura precisa de -180..180° e norte no topo.
     north_to_south = latitudes_native[0, 0] > latitudes_native[-1, 0]
     texture_rows = native if north_to_south else native[::-1]
+    try:
+        native_air(texture_rows, latitudes_native if north_to_south else latitudes_native[::-1], longitudes_native if north_to_south else longitudes_native[::-1],run,valid_date,forecast_hour)
+    except (OSError,ValueError) as exc:
+        print("GFS nativo indisponível; mantendo leitura de 1°:",exc,file=sys.stderr)
     half = native.shape[1] // 2
     equirectangular = np.concatenate((texture_rows[:, half:], texture_rows[:, :half]), axis=1)
     thermal = Image.fromarray(colorize(equirectangular), mode="RGB")

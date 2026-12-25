@@ -27,6 +27,24 @@ export async function verifyPublished(base, {
   const files = [[snapshotPath, snapshotBytes], [gridPath, gridBytes]];
   if (!fallback && temperatureGrid.texture === texturePath) files.push([texturePath, await read(texturePath)]);
   if (verifyApp) for (const path of ['index.html','app.js','i18n.js','media-context.js','media-context.css','enhancements.css','integrity.js','styles.css','bootstrap.js','experience.js','experience.css','discovery.js','daily.js','daily.css','manifest.webmanifest','icon-192.png','icon-512.png','mobile-plans.js','mobile-plans.css','adaptive.css']) files.push([path,await read(path)]);
+  if(verifyApp){
+    const manifestBytes=await read('data/ocean-thermal.json');
+    const ocean=JSON.parse(manifestBytes);
+    files.push(['data/ocean-thermal.json',manifestBytes],['ocean-thermal.js',await read('ocean-thermal.js')],['ocean-thermal.css',await read('ocean-thermal.css')]);
+    for(const name of ['sst','anomaly']){
+      const item=ocean.layers[name];
+      if(!/^ocean-(sst|anomaly)-[0-9]{8}-[a-f0-9]{12}\.i16\.gz$/.test(item.path))throw Error('Caminho oceânico inválido');
+      const path='data/'+item.path,bytes=await read(path);
+      if(hash(bytes)!==item.sha256)throw Error('Checksum oceânico não corresponde ao manifesto');
+      files.push([path,bytes]);
+    }
+    const airManifestBytes=await read('data/air-thermal-native.json');
+    const native=JSON.parse(airManifestBytes).layers.air;
+    if(!/^air-temperature-[0-9]{10}-[a-f0-9]{12}\.i16\.gz$/.test(native.path))throw Error('Caminho GFS nativo inválido');
+    const nativePath='data/'+native.path,nativeBytes=await read(nativePath);
+    if(hash(nativeBytes)!==native.sha256)throw Error('Checksum GFS nativo incorreto');
+    files.push(['data/air-thermal-native.json',airManifestBytes],[nativePath,nativeBytes]);
+  }
   const expected = files.map(([path, bytes]) => [path, hash(bytes)]);
   let latest = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {

@@ -6,6 +6,9 @@ on:
       - 'data/temperature.json'
       - 'data/temperature-fallback.json'
       - 'data/temperature-globe.webp'
+      - 'data/ocean-*'
+      - 'data/air-thermal-native.json'
+      - 'data/air-temperature-*'
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
@@ -28,9 +31,29 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 3
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/ocean-*
+            data/air-thermal-native.json
+            data/air-temperature-*
+          key: smnm-thermal-main-${{ github.run_id }}
+          restore-keys: smnm-thermal-main-
+      - name: Preservar grades térmicas da última publicação
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          seed=""
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE_SHA" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null && ! git cat-file -e "${BEFORE_SHA}:data/ocean-thermal.json" 2>/dev/null; then
+            seed="--allow-seed"
+          fi
+          node scripts/hydrate-thermal-assets.mjs $seed
       - name: Executar regressões antes de publicar
         run: node --test scripts/*.test.mjs
       - name: Instalar teste Chromium real (fora do artefato)
@@ -39,6 +62,9 @@ jobs:
       - name: Testar marcadores 3D com mouse e toque no navegador
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: node scripts/browser-globe.mjs
+      - name: Testar mapa térmico
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: node scripts/browser-ocean.mjs
       - run: node scripts/update-data.mjs
       - name: Bloquear publicação inconsistente
         run: REQUIRE_GENERATED_SNAPSHOT=1 node scripts/validate-site.mjs
