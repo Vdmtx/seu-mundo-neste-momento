@@ -50,12 +50,12 @@ function compactHome(){
  if(!name||!summary)return;
  const p=typeof discoveryReference!=='undefined'?discoveryReference:null;
  name.removeAttribute('data-i18n');
- name.textContent=p?(p.manual?discoveryPlaceName(p):t('discover.near')):t('gates.homeChoose');
+ name.textContent=p?(p.manual?discoveryPlaceName(p):t('discover.near')):t('gates.noHome');
  if(!p){summary.textContent='';return}
  const wx=homeRecord&&homeRecord.lat===p.lat&&homeRecord.lon===p.lon?homeRecord:null;
  if(!wx?.weather){summary.textContent=L(wx?.error?'failed':'loading');return}
  const data=wx.weather,w=data.current||{};
- summary.textContent=fmt(w.temperature_2m,' °C')+' · '+L('feels')+' '+fmt(w.apparent_temperature,' °C')+' · '+L(rainOutlook(data,todayIndex(data)))+' · '+String(w.time||'—').replace('T',' ')+' '+zone(data);
+ summary.textContent=fmt(w.temperature_2m,' °C')+' · '+L('feels')+' '+fmt(w.apparent_temperature,' °C')+' · '+L(rainOutlook(data,todayIndex(data)))+' · '+String(w.time||'—').replace('T',' ')+' '+zone(data)+' · Open-Meteo';
 }
 const zone=data=>{
  const offset=data?.utc_offset_seconds;

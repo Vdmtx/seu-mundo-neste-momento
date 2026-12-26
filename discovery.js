@@ -19,13 +19,14 @@ const nearby=(rows,point,radius)=> (rows||[]).filter(validEvent).map(e=>({event:
 const rankMatches=(rows,query,fields,limit=10)=>rows.map(value=>({value,score:score(query,fields(value))})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,limit).map(x=>x.value);
 // Geographic fields have different meaning: exact locality > qualified place > administrative match.
 const capitals={palmas:'TO','sao paulo':'SP','rio de janeiro':'RJ','belo horizonte':'MG','porto alegre':'RS','curitiba':'PR','salvador':'BA','recife':'PE','fortaleza':'CE','belem':'PA','manaus':'AM','brasilia':'DF','goiania':'GO'};
-const countryKey=p=>/^(brasil|brazil|br)$/i.test(p.country||p.countryCode||'')?'brazil':norm(p.country||p.countryCode);
+const countryKey=p=>{const raw=norm(p.country||p.countryCode);return ({brasil:'brazil',br:'brazil','reino unido':'united kingdom',uk:'united kingdom',gb:'united kingdom','estados unidos':'united states',us:'united states',usa:'united states',canada:'canada',ca:'canada'})[raw]||raw;};
 function placeRank(p,q,states={}){
  const raw=norm(q),name=norm(p.name),uf=norm(p.uf||p.admin1||''),state=norm(Object.keys(states).find(k=>states[k]===p.uf)||p.admin1||''),country=countryKey(p);
  if(!raw||!name)return 0;
  const isCity=['municipality','city'].includes(p.kind),base=isCity?100:0;
- const qualifiers=[uf,state,norm(p.admin2),country,norm(p.countryCode),country==='brazil'?'brasil':''].filter(Boolean);
+ const qualifiers=[uf,state,norm(p.admin2),country,norm(p.countryCode),country==='brazil'?'brasil':'',country==='united kingdom'?'uk':''].filter(Boolean);
  if(raw===name)return 1000+base+(p.uf&&capitals[name]===p.uf?10:0);
+ if(isCity&&raw===uf&&p.uf&&capitals[name]===p.uf)return 900;
  if(qualifiers.some(x=>raw===name+' '+x||raw===x+' '+name))return 1500+base;
  const query=tokens(q),named=tokens(name),all=new Set([...named,...qualifiers.flatMap(tokens)]);
  if(query.length&&query.every(w=>all.has(w))&&query.some(w=>named.includes(w)))return 600+base;
