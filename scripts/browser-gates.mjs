@@ -7,7 +7,7 @@ import { resolve, extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const {chromium}=await import(pathToFileURL(join(process.env.RUNNER_TEMP,'smnm-browser/node_modules/playwright/index.mjs')).href);
 const root=process.cwd(),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml'};
-const stamp=new Date().toISOString(),sourceFixture={generatedAt:stamp,events:[],news:[],brazilNews:[],conflictNews:[],airQuality:[],sources:{gdacs:'fulfilled',tsunamiPaaq:'fulfilled',tsunamiPheb:'fulfilled'}};
+const stamp=new Date().toISOString(),sourceFixture={generatedAt:stamp,events:[],news:[],brazilNews:[],conflictNews:[],airQuality:[{lat:0,lon:0,aqi:63,pm25:9,time:stamp}],sources:{gdacs:'fulfilled',tsunamiPaaq:'fulfilled',tsunamiPheb:'fulfilled'}};
 let snapshotDown=false;
 const server=createServer(async(req,res)=>{
  try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const path=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!path.startsWith(root+'/')){res.writeHead(403);return res.end();}
@@ -19,6 +19,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const quake={id:'usqa123',properties:{mag:5.5,time:Date.now()-10000,place:'Palu, Indonesia (QA fixture)',url:'https://earthquake.usgs.gov/earthquakes/eventpage/usqa123'},geometry:{coordinates:[119.8,-.9,10]}};
+const nasaOld={id:'EONET_12345',title:'QA old open event',categories:[{title:'Wildfires'}],sources:[{id:'QA',url:'https://eonet.gsfc.nasa.gov/'}],geometry:[{type:'Point',date:new Date(Date.now()-35*3600000).toISOString(),coordinates:[120,-.9]}]};
 const now=new Date(),day=now.toISOString().slice(0,10);
 const hours=Array.from({length:168},(_,i)=>new Date(Date.parse(day+'T00:00Z')+3600000*i).toISOString().slice(0,16));
 const days=Array.from({length:7},(_,i)=>new Date(Date.parse(day+'T00:00Z')+86400000*i).toISOString().slice(0,10));
@@ -32,6 +33,7 @@ try{
   const touch=viewport.width<=390,context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,locale:'pt-BR',deviceScaleFactor:1});
   const page=await context.newPage(),errors=[],net=[];page.on('pageerror',e=>errors.push(e.message));
   let earthquakeMode='hold',nasaMode='hold',airDown=false;
+  await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true});Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new DOMException('QA denied','NotAllowedError'))},configurable:true});});
   let release;const hold=new Promise(r=>release=r);
   await page.route('**/*',async r=>{
    const u=new URL(r.request().url());net.push(u.hostname);
@@ -43,14 +45,14 @@ try{
    }
    const fulfill=data=>r.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
    if(u.hostname==='earthquake.usgs.gov'){if(earthquakeMode==='hold')await hold;return earthquakeMode==='down'?r.abort():fulfill({features:earthquakeMode==='empty'?[]:[quake]});}
-   if(u.hostname==='eonet.gsfc.nasa.gov'){if(nasaMode==='hold')await hold;return nasaMode==='down'?r.abort():fulfill({events:[]});}
+   if(u.hostname==='eonet.gsfc.nasa.gov'){if(nasaMode==='hold')await hold;return nasaMode==='down'?r.abort():fulfill({events:nasaMode==='old'?[nasaOld]:[]});}
    if(u.hostname==='geocoding-api.open-meteo.com'){
     const uk={id:1,name:'London',country:'United Kingdom',country_code:'GB',admin1:'England',admin2:'Greater London',latitude:51.5074,longitude:-.1278};
     const ca={id:2,name:'London',country:'Canada',country_code:'CA',admin1:'Ontario',admin2:'Middlesex',latitude:42.9849,longitude:-81.2453};
     return fulfill({results:u.searchParams.get('name').toLowerCase().startsWith('london')?[uk,uk,ca]:[]});
    }
    if(u.hostname==='api.open-meteo.com')return fulfill(weatherFixture);
-   if(u.hostname==='air-quality-api.open-meteo.com')return airDown?r.abort():fulfill({current:{us_aqi:45,pm2_5:7,time:weatherFixture.current.time}});
+   if(u.hostname==='air-quality-api.open-meteo.com')return airDown?r.abort():fulfill({current:{us_aqi:91,pm2_5:7,time:weatherFixture.current.time},utc_offset_seconds:-10800,timezone:'America/Araguaina'});
    return r.abort();
   });
   const query='?teste=1&utm_source=community&utm_medium=social&utm_campaign=qa';
@@ -60,6 +62,14 @@ try{
   assert.match(await page.locator('#stage-event-status').innerText(),/Consultando/);
   const mapBox=await page.locator('#map').boundingBox();
   assert.ok(mapBox.y<viewport.height-180,'map not in first screen: '+JSON.stringify(mapBox));
+  assert.equal(await page.locator('#qa-exit').evaluate(el=>getComputedStyle(el).position),'static');
+  assert.ok((await page.locator('#qa-exit').boundingBox()).y>viewport.height);
+  assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
+  await page.locator('#theme-button').click();assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
+  await page.locator('#language-select').selectOption('en');assert.equal(await page.locator('#theme-button').innerText(),'DARK MODE');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
+  await page.locator('#language-select').selectOption('pt-BR');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
   assert.ok(await page.locator('.value-proposition').isVisible());assert.equal(await page.locator('#temperature-status').textContent().then(x=>x.includes('DESATIVADA')),false);
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow');
@@ -86,15 +96,28 @@ try{
   assert.match(await page.locator('#home-compact-weather').innerText(),/27,1.*31/);
   assert.match(await page.locator('#region-input').inputValue(),/Palmas.*TO/);
   assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  assert.match(await page.locator('#wx-citizen-air-note').innerText(),/modo avançado/);
+  assert.equal(await page.locator('#local-air-card').isVisible(),false);
   const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('smnm-home-place-v1')));assert.equal(persisted.uf,'TO');
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('#weather-card .wx-main');
   assert.match(await page.locator('#weather-card h3').innerText(),/Palmas.*TO/);
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
+  assert.ok(await page.evaluate(()=>map.getCenter().distanceTo(L.latLng(discoveryReference.lat,discoveryReference.lon))<100));
   await page.waitForFunction(()=>state.events.some(e=>e.id==='usgs-usqa123'));
   await page.locator('#event-feed [data-id="usgs-usqa123"]').click();
   await page.waitForSelector('#event-dialog[open]');
   assert.match(await page.locator('#event-detail-location').textContent(),/Palu/);assert.match(await page.locator('#event-plain-what').textContent(),/Palu/);
   assert.match(await page.locator('#weather-card h3').textContent(),/Palmas.*TO/);
   assert.match(await page.locator('#region-input').inputValue(),/Palmas.*TO/);
+  const shareHref=await page.locator('#event-share-url').getAttribute('href');
+  assert.equal(await page.locator('#event-share-url').innerText(),shareHref);
+  assert.ok(await page.locator('#event-share-url').isVisible());
+  const sharedUrl=new URL(shareHref);assert.equal(sharedUrl.searchParams.get('event'),'usgs-usqa123');assert.equal(sharedUrl.searchParams.get('utm_source'),'smnm');assert.equal(sharedUrl.searchParams.get('utm_medium'),'share');assert.equal(sharedUrl.searchParams.get('utm_campaign'),'evento');assert.equal(sharedUrl.searchParams.has('teste'),false);
+  await page.locator('#event-copy-link').click();
+  assert.match(await page.locator('#event-share-status').innerText(),/copiar automaticamente/);
+  assert.equal(await page.locator('#event-share-url').innerText(),shareHref);
+  await page.locator('#event-share-button').click();
+  assert.match(await page.locator('#event-share-status').innerText(),/copiar automaticamente/);
   await page.locator('#event-close').click();
   // Explicit point lookup remains available in a temporary weather context.
   await page.evaluate(()=>map.fire('click',{latlng:L.latLng(51.5074,-0.1278)}));
@@ -109,6 +132,12 @@ try{
   airDown=true;await page.locator('#advanced-mode').click();
   await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('Qualidade do ar indisponível'),{},{timeout:18000});
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  airDown=false;await page.locator('#advanced-mode').click();
+  await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('91'));
+  assert.match(await page.locator('#weather-card').innerText(),/Modelo para Rio de Janeiro/);
+  assert.match(await page.locator('#local-air-card').innerText(),/acima de 100 km/);
+  assert.doesNotMatch(await page.locator('#local-air-card').innerText(),/AQI.*63/);
+  await page.locator('#citizen-mode').click();assert.equal(await page.locator('#local-air-card').isVisible(),false);
   await page.locator('#world-lead-pause').click();assert.equal(await page.locator('#world-lead-pause').getAttribute('aria-pressed'),'true');
   const active=new URL(base+query);active.searchParams.set('event','usgs-usqa123');
   await page.goto(active.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#event-dialog[open]');
@@ -123,6 +152,12 @@ try{
   await page.goto(invalid.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
   assert.match(await page.locator('#shared-event-message').innerText(),/inválido/);
   assert.equal(await page.locator('#shared-event-source').isVisible(),false);assert.equal(await page.locator('#shared-event-source').getAttribute('href'),null);
+  earthquakeMode='event';nasaMode='old';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
+  assert.ok(await page.locator('#source-list .source-row.old-records').count());
+  const oldSource=page.locator('#source-list .source-row.old-records');
+  assert.match(await oldSource.textContent(),/Consulta ao catálogo.*Registro mais recente.*sem registro cartografável novo/);
+  assert.equal(await oldSource.evaluate(e=>e.classList.contains('stale')),false);
+  assert.equal(await oldSource.evaluate(e=>e.classList.contains('ok')),true);
   earthquakeMode='event';nasaMode='down';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='partial');
   assert.equal(await page.locator('#visible-count').textContent(),'1');assert.match(await page.locator('#stage-event-status').innerText(),/Dados parciais/);
   earthquakeMode='empty';nasaMode='empty';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
@@ -132,7 +167,7 @@ try{
   snapshotDown=false;
   assert.equal(net.some(h=>h.includes('googletagmanager')||h.includes('google-analytics')),false);
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('PASS',viewport.width+'px', 'first screen, exact search, saved home, distant event, real search indexes, basic/expert, air outage, pause, UTM, active/missing/invalid shared ID, loaded-empty versus outage, no analytics');
+  console.log('PASS',viewport.width+'px', 'first screen, exact search, saved home, distant event, real search indexes, basic/expert, air outage, pause, UTM, active/missing/invalid shared ID, visible share URL & fallback, theme/locale, QA nonoverlay, EONET older record, AQI context, loaded-empty versus outage, no analytics');
   await context.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

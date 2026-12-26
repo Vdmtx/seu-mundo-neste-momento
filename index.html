@@ -26,7 +26,7 @@
   <link rel="manifest" href="manifest.webmanifest?v=44">
   <link rel="stylesheet" href="mobile-plans.css?v=42">
   <link rel="stylesheet" href="media-context.css?v=4">
-  <script src="bootstrap.js?v=6"></script>
+  <script src="bootstrap.js?v=7"></script>
   <link rel="preconnect" href="https://unpkg.com">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="styles.css?v=9">
@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="smnm.css?v=44">
   <link rel="stylesheet" href="weather-panel.css?v=2">
   <link rel="stylesheet" href="ocean-thermal.css?v=1">
-  <link rel="stylesheet" href="gates.css?v=1">
+  <link rel="stylesheet" href="gates.css?v=2">
 </head>
 <body data-experience="citizen">
   <div class="app-shell">
@@ -55,7 +55,7 @@
       </div>
       <div class="top-actions">
         <label class="language-control" aria-label="Idioma / Language"><span>IDIOMA</span><select id="language-select"><option value="pt-BR">PT</option><option value="en">EN</option><option value="es">ES</option></select></label>
-        <button id="theme-button" class="theme-button" type="button" data-i18n="theme.light">MODO CLARO</button>
+        <button id="theme-button" class="theme-button" type="button" data-i18n="theme.dark" aria-pressed="true">MODO ESCURO</button>
         <button id="my-world-button" type="button" data-i18n="nav.myWorld">MEU MUNDO</button>
         <button id="about-button" type="button" data-i18n="nav.about">SOBRE</button>
       </div>
@@ -306,6 +306,7 @@
       <button id="event-favorite-button" type="button" hidden data-i18n="myWorld.saveRegion">☆ SALVAR REGIÃO</button>
       <button id="event-share-button" type="button" data-i18n="eventDetail.share">COMPARTILHAR COM FONTE E HORÁRIO</button>
     </div>
+    <div class="event-share-link"><span data-i18n="eventDetail.linkLabel">Link público desta ocorrência:</span><a id="event-share-url" href="#">—</a><button id="event-copy-link" type="button" data-i18n="eventDetail.copyLink">COPIAR LINK</button></div>
     <p id="event-share-status" class="event-share-status" aria-live="polite"></p>
     </div>
   </dialog>
@@ -454,18 +455,18 @@
     </div>
   </dialog>
 
-  <script src="i18n.js?v=32"></script>
+  <script src="i18n.js?v=33"></script>
 
   <template id="globe-lib"><script src="https://unpkg.com/globe.gl@2.46.1/dist/globe.gl.min.js" integrity="sha384-fS13P48RBFel+cPUp5960AhzvtEr64LerQ00neZuM+Hi/VDxxemdQnN7IcWPYvPb" crossorigin="anonymous"></script></template>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="integrity.js?v=44"></script>
   <script src="media-context.js?v=6"></script>
-  <script src="experience.js?v=5"></script>
+  <script src="experience.js?v=6"></script>
   <script src="discovery.js?v=4"></script>
-  <script src="weather-panel.js?v=3"></script>
+  <script src="weather-panel.js?v=4"></script>
   <script src="weather-risks.js?v=1"></script>
   <script src="ocean-thermal.js?v=1"></script>
-  <script src="app.js?v=49"></script>
+  <script src="app.js?v=50"></script>
   <script src="daily.js?v=46"></script>
   <script src="mobile-plans.js?v=41"></script>
 </body>

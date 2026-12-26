@@ -63,8 +63,9 @@ window.addEventListener('DOMContentLoaded', () => {
   if (smnmTestMode) {
     const exit = document.createElement('button');
     exit.type = 'button';
-    exit.textContent = 'Teste sem Analytics · Sair';
-    exit.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:99999;padding:8px;background:#123;color:white;border-radius:8px';
+    exit.id='qa-exit';
+    const updateLabel=()=>{exit.textContent=window.i18n?.t('gates.qaExit')||'Teste sem Analytics · Sair';};
+    updateLabel();window.addEventListener('languagechange',updateLabel);
     exit.onclick = () => {
       const url = new URL(location.href);
       url.searchParams.set('teste','0');
