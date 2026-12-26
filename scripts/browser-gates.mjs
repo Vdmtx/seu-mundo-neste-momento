@@ -1,0 +1,125 @@
+// Deterministic Chromium test of the public entry point, using the committed real geographic indexes.
+// Remote outage and event/weather responses are explicit QA fixtures, never included in published data.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { resolve, extname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const {chromium}=await import(pathToFileURL(join(process.env.RUNNER_TEMP,'smnm-browser/node_modules/playwright/index.mjs')).href);
+const root=process.cwd(),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml'};
+const stamp=new Date().toISOString(),sourceFixture={generatedAt:stamp,events:[],news:[],brazilNews:[],conflictNews:[],airQuality:[],sources:{gdacs:'fulfilled',tsunamiPaaq:'fulfilled',tsunamiPheb:'fulfilled'}};
+let snapshotDown=false;
+const server=createServer(async(req,res)=>{
+ try{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);const path=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));if(!path.startsWith(root+'/')){res.writeHead(403);return res.end();}
+ if(pathname==='/data/snapshot.json'&&snapshotDown){res.writeHead(503);return res.end();}
+ const body=pathname==='/data/snapshot.json'?JSON.stringify(sourceFixture):await readFile(path);
+ res.writeHead(200,{'Content-Type':mime[extname(path)]||'application/octet-stream'});res.end(body);
+ }catch{res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port;
+const quake={id:'usqa123',properties:{mag:5.5,time:Date.now()-10000,place:'Palu, Indonesia (QA fixture)',url:'https://earthquake.usgs.gov/earthquakes/eventpage/usqa123'},geometry:{coordinates:[119.8,-.9,10]}};
+const now=new Date(),day=now.toISOString().slice(0,10);
+const hours=Array.from({length:168},(_,i)=>new Date(Date.parse(day+'T00:00Z')+3600000*i).toISOString().slice(0,16));
+const days=Array.from({length:7},(_,i)=>new Date(Date.parse(day+'T00:00Z')+86400000*i).toISOString().slice(0,10));
+const weatherFixture={current:{temperature_2m:27.1,apparent_temperature:31,weather_code:1,time:now.toISOString().slice(0,16)},hourly:{time:hours,temperature_2m:hours.map(()=>27.1),apparent_temperature:hours.map(()=>31),uv_index:hours.map(()=>0)},daily:{time:days,rain_sum:days.map(()=>0),weather_code:days.map(()=>1),temperature_2m_max:days.map(()=>30),temperature_2m_min:days.map(()=>24)},timezone:'America/Araguaina',timezone_abbreviation:'GMT-3'};
+const launch={headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']};
+if(process.env.CHROME_BIN)launch.executablePath=process.env.CHROME_BIN;else launch.channel='chrome';
+let browser;
+try{
+ browser=await chromium.launch(launch);
+ for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:700}]){
+  const touch=viewport.width<=390,context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,locale:'pt-BR',deviceScaleFactor:1});
+  const page=await context.newPage(),errors=[],net=[];page.on('pageerror',e=>errors.push(e.message));
+  let earthquakeMode='hold',nasaMode='hold',airDown=false;
+  let release;const hold=new Promise(r=>release=r);
+  await page.route('**/*',async r=>{
+   const u=new URL(r.request().url());net.push(u.hostname);
+   if(u.origin===base)return r.continue();
+   if(u.hostname==='unpkg.com'){
+    const file=u.pathname.split('/').at(-1);
+    if(process.env.TEST_CDN_DIR&&['leaflet.js','leaflet.css','globe.gl.min.js'].includes(file))return r.fulfill({body:await readFile(join(process.env.TEST_CDN_DIR,file)),contentType:file.endsWith('.css')?'text/css':'text/javascript',headers:{'access-control-allow-origin':'*'}});
+    return r.continue();
+   }
+   const fulfill=data=>r.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
+   if(u.hostname==='earthquake.usgs.gov'){if(earthquakeMode==='hold')await hold;return earthquakeMode==='down'?r.abort():fulfill({features:earthquakeMode==='empty'?[]:[quake]});}
+   if(u.hostname==='eonet.gsfc.nasa.gov'){if(nasaMode==='hold')await hold;return nasaMode==='down'?r.abort():fulfill({events:[]});}
+   if(u.hostname==='api.open-meteo.com')return fulfill(weatherFixture);
+   if(u.hostname==='air-quality-api.open-meteo.com')return airDown?r.abort():fulfill({current:{us_aqi:45,pm2_5:7,time:weatherFixture.current.time}});
+   return r.abort();
+  });
+  const query='?teste=1&utm_source=community&utm_medium=social&utm_campaign=qa';
+  await page.goto(base+query,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>typeof map!=='undefined'&&map);
+  assert.equal(await page.locator('#visible-count').textContent(),'—','no false zero while waiting');
+  assert.match(await page.locator('#stage-event-status').innerText(),/Consultando/);
+  const mapBox=await page.locator('#map').boundingBox();
+  assert.ok(mapBox.y<viewport.height-180,'map not in first screen: '+JSON.stringify(mapBox));
+  assert.ok(await page.locator('.value-proposition').isVisible());
+  assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow');
+  earthquakeMode='event';nasaMode='empty';release();
+  await page.waitForFunction(()=>state.updatedAt&&state.events.length===1);
+  assert.equal(await page.locator('#visible-count').textContent(),'1');
+  assert.equal(await page.locator('#stage-event-status').getAttribute('data-phase'),'ready');
+  for(const q of ['São Paulo','Sao Paulo','Rio de Janeiro','Palmas, TO']){
+   await page.locator('#home-choose').click();await page.locator('#discover-query').fill(q);await page.locator('#discover-form button').click();
+   await page.waitForFunction(()=>document.querySelector('#discover-search-list button'));
+   const first=await page.locator('#discover-search-list button').first().innerText();
+   assert.match(first,q.includes('Palmas')?/Palmas.*TO/i:q.includes('Rio')?/Rio de Janeiro.*RJ/i:/São Paulo.*SP/i);
+   if(q.includes('Palmas'))await page.locator('#discover-search-list button').first().click();else await page.locator('#discover-close').click();
+  }
+  await page.locator('#discover-close').click();
+  await page.waitForSelector('#weather-card .wx-main');
+  assert.match(await page.locator('#home-compact-name').innerText(),/Palmas.*TO/);
+  assert.match(await page.locator('#home-compact-weather').innerText(),/27,1.*31/);
+  assert.match(await page.locator('#region-input').inputValue(),/Palmas.*TO/);
+  assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('smnm-home-place-v1')));assert.equal(persisted.uf,'TO');
+  await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('#weather-card .wx-main');
+  assert.match(await page.locator('#weather-card h3').innerText(),/Palmas.*TO/);
+  await page.waitForFunction(()=>state.events.some(e=>e.id==='usgs-usqa123'));
+  await page.locator('#event-feed [data-id="usgs-usqa123"]').click();
+  await page.waitForSelector('#event-dialog[open]');
+  assert.match(await page.locator('#event-detail-reported-location').innerText(),/Palu/);
+  assert.match(await page.locator('#weather-card h3').textContent(),/Palmas.*TO/);
+  assert.match(await page.locator('#region-input').inputValue(),/Palmas.*TO/);
+  await page.locator('#event-close').click();
+  // Explicit point lookup remains available in a temporary weather context.
+  await page.evaluate(()=>map.fire('click',{latlng:L.latLng(51.5074,-0.1278)}));
+  await page.waitForFunction(()=>document.querySelector('#weather-card h3').textContent.includes('51.507'));
+  assert.ok(await page.locator('#wx-context').isVisible());
+  assert.match(await page.locator('#home-compact-name').innerText(),/Palmas.*TO/);
+  await page.locator('#wx-return-home').click();await page.waitForFunction(()=>document.querySelector('#weather-card h3').textContent.includes('Palmas'));
+  assert.equal(await page.locator('#wx-context').isVisible(),false);
+  await page.locator('#weather-open').click();await page.locator('#wx-query').fill('Rio de Janeiro RJ');await page.locator('#wx-find').click();
+  await page.waitForSelector('#wx-results button');assert.match(await page.locator('#wx-results button').first().innerText(),/Rio de Janeiro.*RJ/);await page.locator('#wx-results button').first().click();
+  await page.waitForFunction(()=>document.querySelector('#weather-card h3').textContent.includes('Rio de Janeiro'));
+  airDown=true;await page.locator('#advanced-mode').click();
+  await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('Qualidade do ar indisponível'),{},{timeout:18000});
+  await page.locator('#citizen-mode').click();assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  await page.locator('#world-lead-pause').click();assert.equal(await page.locator('#world-lead-pause').getAttribute('aria-pressed'),'true');
+  const active=new URL(base+query);active.searchParams.set('event','usgs-usqa123');
+  await page.goto(active.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#event-dialog[open]');
+  assert.match(await page.locator('#event-detail-reported-location').innerText(),/Palu/);
+  assert.match(page.url(),/utm_source=community/);
+  assert.match(await page.locator('#home-compact-name').textContent(),/Rio de Janeiro.*RJ/);
+  const missing=new URL(active);missing.searchParams.set('event','usgs-expiredQA');
+  await page.goto(missing.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
+  assert.match(await page.locator('#shared-event-message').innerText(),/não encontrada/);
+  assert.match(await page.locator('#shared-event-source').getAttribute('href'),/expiredQA/);
+  const invalid=new URL(active);invalid.searchParams.set('event','<invalid>');
+  await page.goto(invalid.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
+  assert.match(await page.locator('#shared-event-message').innerText(),/inválido/);
+  assert.equal(await page.locator('#shared-event-source').isVisible(),false);
+  earthquakeMode='empty';nasaMode='empty';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
+  assert.equal(await page.locator('#visible-count').textContent(),'0');assert.match(await page.locator('#stage-event-status').innerText(),/Nenhuma ocorrência/);
+  earthquakeMode='down';nasaMode='down';snapshotDown=true;await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='unavailable');
+  assert.equal(await page.locator('#visible-count').textContent(),'—');assert.match(await page.locator('#stage-event-status').innerText(),/indisponíveis/);
+  snapshotDown=false;
+  assert.equal(net.some(h=>h.includes('googletagmanager')||h.includes('google-analytics')),false);
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('PASS',viewport.width+'px', 'first screen, exact search, saved home, distant event, real search indexes, basic/expert, air outage, pause, UTM, active/missing/invalid shared ID, loaded-empty versus outage, no analytics');
+  await context.close();
+ }
+}finally{await browser?.close();await new Promise(r=>server.close(r));}

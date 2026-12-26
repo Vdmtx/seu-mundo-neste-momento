@@ -23,8 +23,8 @@ local.onchange=()=>{try{localStorage.setItem('smnm-local',local.checked?'1':'0')
 const title=r=>r.event?displayEventTitle(r.item):r.item.title;
 const meta=r=>[r.event?r.item.location:r.item.brState,r.item.domain||r.item.source].filter(Boolean).join(' · ');
 const stamp=r=>Date.parse(r.timestamp||r.seendate||r.published);
-const localTime=ms=>new Date(ms).toLocaleTimeString(window.i18n.locale(),{hour:'2-digit',minute:'2-digit',hour12:false});
-const fullTime=ms=>new Date(ms).toLocaleString(window.i18n.locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
+const localTime=ms=>new Date(ms).toLocaleString(window.i18n.locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZoneName:'short'});
+const fullTime=ms=>new Date(ms).toLocaleString(window.i18n.locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZoneName:'short'});
 const rowsFor=mode=>SmnmDiscovery.edition(state,lang(),mode);
 const panel=d('today-panel'),list=d('today-list'),intro=panel.querySelector('[data-i18n="discover.intro"]');
 const tabs=bar(),summary=ui('div','daily-summary'),actions=bar(),count=ui('span','daily-count');
@@ -49,7 +49,7 @@ function labels(){
  updateCount();
 }
 const lead=button('',()=>{
- const row=rowsFor('day').rows.find(r=>r.item===leadItem);
+ const row=rowsFor('day').rows.find(r=>r.item===leadItem||(r.item.id&&r.item.id===leadItem?.id)||(r.item.url&&r.item.url===leadItem?.url));
  if(!row){updateCount();return}
  if(row.event)discoveryOpenEvent(row.item);
  else discoveryOpenArticle(row.item);
@@ -57,8 +57,11 @@ const lead=button('',()=>{
 lead.id='world-lead';
 const leadTitle=el('strong',''),leadMeta=el('small',''),leadAction=el('span','');
 lead.append(leadTitle,leadMeta,leadAction);
-$('#experience-description').after(lead);
-let leadItem=null;
+const leadSection=ui('section','world-lead-section','feed-card'),leadPause=button('',()=>{leadPaused=!leadPaused;pauseLabel();if(!leadPaused)updateCount();});
+leadPause.id='world-lead-pause';leadSection.append(lead,leadPause);$('#spotlight').before(leadSection);
+let leadItem=null,leadPaused=false;
+function pauseLabel(){leadPause.textContent=leadPaused?tr('Retomar destaque','Resume headline','Reanudar destacado'):tr('Pausar destaque','Pause headline','Pausar destacado');leadPause.setAttribute('aria-pressed',String(leadPaused));}
+pauseLabel();window.addEventListener('languagechange',pauseLabel);
 function showLead(row){
  leadItem=row?.item||null;
  lead.disabled=!row;
@@ -77,8 +80,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateCoun
 setInterval(()=>{if(!document.hidden&&leadItem)updateCount()},60000);
 function updateCount(){
  const {rows}=rowsFor('day'),n=rows.length;
- showLead(rows[0]);
- count.textContent=n?'· '+n:'';
+ if(!leadPaused)showLead(rows[0]);
+ count.textContent=state.worldPhase==='loading'||!state.updatedAt?'':n?'· '+n+(state.worldPhase==='partial'?'*':''):'';
  if(!state.updatedAt&&!n)return;
  if(d('dialog').open&&discoveryTab==='today'&&list.dataset.waiting==='yes'&&(n||state.updatedAt))render(mode);
 }

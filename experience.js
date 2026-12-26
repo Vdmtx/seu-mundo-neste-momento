@@ -87,7 +87,7 @@ function setExperienceMode(mode,persist=true){
  window.SmnmThermalMode?.();
  $('#citizen-mode').setAttribute('aria-pressed',String(citizenMode()));
  $('#advanced-mode').setAttribute('aria-pressed',String(!citizenMode()));
- $('#map-filters').open=!citizenMode();
+ $('#map-filters').open=!citizenMode()&&(!window.matchMedia||!matchMedia('(max-width:900px)').matches);
  const labels={'experience-description':citizenMode()?'mode.citizenDesc':'mode.advancedDesc','experience-layers-title':citizenMode()?'mode.layers':'layers.title','experience-feed-title':citizenMode()?'mode.today':'feed.title'};
  for(const [id,key] of Object.entries(labels)){const el=$('#'+id);el.dataset.i18n=key;el.textContent=t(key);}
  for(const id of ['event-technical','conflict-technical'])$('#'+id).open=!citizenMode();

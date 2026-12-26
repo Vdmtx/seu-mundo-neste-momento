@@ -32,7 +32,7 @@ const uvRisk=v=>!isNum(v)||v<0?'unknown':v<3?'low':v<6?'mod':v<8?'high':v<11?'ve
 const aqiRisk=v=>!isNum(v)||v<0?'unknown':v<=50?'good':v<=100?'mod':v<=150?'unhealthySensitive':v<=200?'unhealthy':v<=300?'veryUnhealthy':'hazardous';
 const icon=k=>({clear:'☀',cloud:'☁',mist:'≋',drizzle:'☂',rainy:'☂',snowy:'❄',storm:'ϟ'}[k]||'—');
 const tile=(label,v,sub='')=>'<div class="wx-tile"><small>'+safe(label)+'</small><strong>'+safe(v)+'</strong>'+(sub?'<span>'+safe(sub)+'</span>':'')+'</div>';
-const timestr=v=>typeof v==='string'&&v.includes('T')?v.slice(11,16):'—';
+const timestr=v=>typeof v==='string'&&v.includes('T')?v.slice(8,10)+'/'+v.slice(5,7)+' '+v.slice(11,16):'—';
 const dateLabel=v=>{if(!/^\d{4}-\d\d-\d\d$/.test(v||''))return'—';return new Intl.DateTimeFormat(lang()==='pt'?'pt-BR':lang(),{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(v+'T12:00Z'));};
 function chart(series,label){
  const all=series.flatMap(r=>r.values.filter(isNum));if(!all.length)return '';
@@ -41,18 +41,39 @@ function chart(series,label){
  const paths=series.map(r=>{let d='',prev=false;for(let j=0;j<r.values.length;j++){const v=r.values[j];if(isNum(v)){d+=(prev?'L':'M')+x(j).toFixed(1)+','+y(v).toFixed(1)+' ';prev=true;}else prev=false;}return '<path fill="none" stroke="'+r.color+'" stroke-width="2.2" d="'+d+'"/>';}).join('');
  return '<div class="wx-chart"><small>'+safe(label)+' · '+fmt(min)+' — '+fmt(max)+'</small><svg viewBox="0 0 260 72" role="img" aria-label="'+safe(label)+'"><path d="M12 14H248M12 39H248M12 64H248" stroke="currentColor" opacity=".17"/>'+paths+'</svg><div>'+series.map(r=>'<span style="color:'+r.color+'">● '+safe(r.name)+'</span>').join(' ')+'</div></div>';
 }
-let selected=null, sequence=0, searchSeq=0;
+let selected=null, homeRecord=null, sequence=0, homeSequence=0, searchSeq=0;
 const cache=new Map(), aqCache=new Map();
 const card=()=>document.getElementById('weather-card');
 function expert(){return document.body.dataset.experience==='advanced';}
+function compactHome(){
+ const name=document.getElementById('home-compact-name'),summary=document.getElementById('home-compact-weather');
+ if(!name||!summary)return;
+ const p=typeof discoveryReference!=='undefined'?discoveryReference:null;
+ name.removeAttribute('data-i18n');
+ name.textContent=p?(p.manual?discoveryPlaceName(p):t('discover.near')):t('gates.homeChoose');
+ if(!p){summary.textContent='';return}
+ const wx=homeRecord&&homeRecord.lat===p.lat&&homeRecord.lon===p.lon?homeRecord:null;
+ if(!wx?.weather){summary.textContent=L(wx?.error?'failed':'loading');return}
+ const data=wx.weather,w=data.current||{};
+ summary.textContent=fmt(w.temperature_2m,' °C')+' · '+L('feels')+' '+fmt(w.apparent_temperature,' °C')+' · '+L(rainOutlook(data,todayIndex(data)))+' · '+String(w.time||'—').replace('T',' ')+' '+zone(data);
+}
+const zone=data=>{
+ const offset=data?.utc_offset_seconds;
+ if(!isNum(offset))return String(data?.timezone_abbreviation||data?.timezone||'');
+ const sign=offset<0?'−':'+',abs=Math.abs(offset);
+ return 'UTC'+sign+String(Math.floor(abs/3600)).padStart(2,'0')+':'+String(Math.floor((abs%3600)/60)).padStart(2,'0');
+};
 function render(){
+ compactHome();
+ const ctx=document.getElementById('wx-context');
+ if(ctx){ctx.hidden=!(typeof homeSelected==='function'&&homeSelected()&&selected&&!selected.isHome);document.getElementById('wx-context-message').textContent=t('gates.temporaryContext');}
  const c=card();if(!c)return;
  const s=selected;if(!s){c.innerHTML='<p>'+safe(L('pick'))+'</p>';return;}
  const name=s.name||L('point')+' '+s.lat.toFixed(3)+'°, '+s.lon.toFixed(3)+'°';
  let head='<h3>'+safe(name)+'</h3>';
  if(!s.weather){c.innerHTML=head+'<p>'+safe(L(s.error?'failed':'loading'))+'</p>';return;}
  const data=s.weather,w=data.current||{},di=todayIndex(data),i=byHour(data),daily=data.daily||{},hour=data.hourly||{};
- head+='<p class="wx-meta">'+safe(L('now'))+' · '+safe(L('local'))+' '+safe(w.time?.replace('T',' ')||'—')+' '+safe(data.timezone_abbreviation||data.timezone||'')+'</p>';
+ head+='<p class="wx-meta">'+safe(L('now'))+' · '+safe(L('local'))+' '+safe(w.time?.replace('T',' ')||'—')+' '+safe(zone(data))+'</p>';
  let basic='<div class="wx-main"><strong>'+fmt(w.temperature_2m,' °C')+'</strong><p>'+safe(L('feels'))+' <b>'+fmt(w.apparent_temperature,' °C')+'</b></p><p>'+safe(L('rain'))+': <b>'+safe(L(rainOutlook(data,di)))+'</b></p></div>';
  const note='<p class="wx-meta">'+safe(L('estimate'))+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>';
  if(!expert()){c.innerHTML=head+basic+note;return;}
@@ -68,7 +89,7 @@ function render(){
  let air=tile(L('aqi'),fmt(a.us_aqi,'',0),L(aqiRisk(a.us_aqi)))+tile('PM2.5',fmt(a.pm2_5,' µg/m³'))+tile('PM10',fmt(a.pm10,' µg/m³'))+tile('NO₂',fmt(a.nitrogen_dioxide,' µg/m³'))+tile('O₃',fmt(a.ozone,' µg/m³'));
  const hoursRange=k=>(hour[k]||[]).slice(Math.max(i,0),Math.max(i,0)+24);
  const graphs=chart([{name:L('now'),color:'#60e6da',values:hoursRange('temperature_2m')},{name:L('feels'),color:'#ff9e44',values:hoursRange('apparent_temperature')}],lang()==='pt'?'Temperatura e sensação · 24 h (°C)':lang()==='es'?'Temperatura y sensación · 24 h (°C)':'Temperature & feels-like · 24 h (°C)')+chart([{name:L('uv'),color:'#d49aff',values:hoursRange('uv_index')}],L('uv')+' · 24 h');
- let extra='<p class="wx-condition">'+icon(dk)+' '+safe(L(dk))+' · '+safe(L('max'))+' '+fmt(daily.temperature_2m_max?.[di],' °C')+' / '+safe(L('min'))+' '+fmt(daily.temperature_2m_min?.[di],' °C')+'</p><h4>'+safe(L('next12'))+'</h4><div class="wx-hours">'+hrs+'</div>'+graphs+'<p class="wx-meta">'+safe(L('precip'))+' (%)</p><h4>'+safe(L('days'))+'</h4><p class="wx-meta">'+safe(L('prob'))+' (%) · '+safe(L('min'))+'/'+safe(L('max'))+'</p><div>'+dailyRows+'</div><div class="wx-grid">'+info+'</div><h4>'+safe(L('air'))+'</h4>'+(s.air?'<p class="wx-meta">'+safe(L('airSource'))+' · '+safe(a.time?.replace('T',' ')||'—')+'</p><div class="wx-grid">'+air+'</div>':'<p class="wx-meta">'+safe(L(s.airError?'aqMissing':'loading'))+'</p>')+'<p class="wx-meta">'+safe(L('moon'))+'</p><div class="wx-actions"><button id="wx-export-hour" type="button">'+safe(L('download'))+'</button><button id="wx-export-day" type="button">'+safe(L('csvDaily'))+'</button></div><p class="wx-meta">'+safe(L('note'))+'</p>';
+ let extra='<p class="wx-condition">'+icon(dk)+' '+safe(L(dk))+' · '+safe(L('max'))+' '+fmt(daily.temperature_2m_max?.[di],' °C')+' / '+safe(L('min'))+' '+fmt(daily.temperature_2m_min?.[di],' °C')+'</p><h4>'+safe(L('next12'))+'</h4><div class="wx-hours">'+hrs+'</div>'+graphs+'<p class="wx-meta">'+safe(L('precip'))+' (%)</p><h4>'+safe(L('days'))+'</h4><p class="wx-meta">'+safe(L('prob'))+' (%) · '+safe(L('min'))+'/'+safe(L('max'))+'</p><div>'+dailyRows+'</div><div class="wx-grid">'+info+'</div><h4>'+safe(L('air'))+'</h4>'+(s.air?'<p class="wx-meta">'+safe(L('airSource'))+' · '+safe(a.time?.replace('T',' ')||'—')+' '+safe(zone(s.air))+'</p><div class="wx-grid">'+air+'</div>':'<p class="wx-meta">'+safe(L(s.airError?'aqMissing':'loading'))+'</p>')+'<p class="wx-meta">'+safe(L('moon'))+'</p><div class="wx-actions"><button id="wx-export-hour" type="button">'+safe(L('download'))+'</button><button id="wx-export-day" type="button">'+safe(L('csvDaily'))+'</button></div><p class="wx-meta">'+safe(L('note'))+'</p>';
  c.innerHTML=head+basic+extra+note;
  for(const [id,key]of [['wx-export-hour','hourly'],['wx-export-day','daily']])document.getElementById(id)?.addEventListener('click',()=>exportCSV(data,key));
 }
@@ -79,26 +100,32 @@ function exportCSV(data,key){
  for(let j=0;j<(obj.time||[]).length;j++)lines.push([selected.lat,selected.lon,data.timezone,...keys.map(k=>obj[k][j])].map(escCSV).join(','));
  const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='SMNM-'+key+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-async function load(lat,lon,name){
+async function load(lat,lon,name,{home=false}={}){
  if(!validCoord(lat,lon))return false;
- const n=++sequence,key=lat.toFixed(3)+','+lon.toFixed(3);selected={lat,lon,name,key};card().hidden=false;render();
+ const n=home?++homeSequence:++sequence,key=lat.toFixed(3)+','+lon.toFixed(3);
+ const record={lat,lon,name,key,isHome:home};
+ const current=()=>home?n===homeSequence:n===sequence&&selected===record;
+ if(home){sequence++;homeRecord=record;}
+ selected=record;card().hidden=false;render();
  try{
   const hit=cache.get(key);
-  const data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://api.open-meteo.com/v1/forecast',{latitude:lat,longitude:lon,current:currentKeys,hourly:hourlyKeys,daily:dailyKeys,forecast_days:7,timezone:'auto'}),()=>n===sequence);
+  const data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://api.open-meteo.com/v1/forecast',{latitude:lat,longitude:lon,current:currentKeys,hourly:hourlyKeys,daily:dailyKeys,forecast_days:7,timezone:'auto'}),current);
+  if(!current())return null;
   if(!data?.current||!isNum(data.current.temperature_2m))throw Error('Missing temperature');
   if(data!==hit?.data)cache.set(key,{data,at:Date.now()});if(cache.size>25)cache.delete(cache.keys().next().value);
-  if(n!==sequence)return null;selected.weather=data;render();
-  if(expert())void airLoad(n);
+  record.weather=data;render();
+  if(expert()&&selected===record)void airLoad(record);
   return true;
- }catch(e){if(n!==sequence)return null;selected.error=true;render();return false;}
+ }catch(e){if(!current())return null;record.error=true;render();return false;}
 }
-async function airLoad(n){
- const s=selected;if(!expert()||!s?.weather||s.air||s.airPending)return;
+async function airLoad(s){
+ if(!expert()||!s?.weather||s.air||s.airPending)return;
  s.airPending=true;
- try{const hit=aqCache.get(s.key),data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://air-quality-api.open-meteo.com/v1/air-quality',{latitude:s.lat,longitude:s.lon,current:'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',timezone:'auto'}),()=>n===sequence&&expert());if(!data?.current||!isNum(data.current.us_aqi))throw Error('Air unavailable');aqCache.set(s.key,{data,at:Date.now()});if(aqCache.size>25)aqCache.delete(aqCache.keys().next().value);if(n===sequence)s.air=data;}
- catch{if(n===sequence)s.airError=true;}finally{s.airPending=false;if(n===sequence)render();}
+ const current=()=>selected===s&&expert();
+ try{const hit=aqCache.get(s.key),data=hit&&Date.now()-hit.at<600000?hit.data:await retryJson(params('https://air-quality-api.open-meteo.com/v1/air-quality',{latitude:s.lat,longitude:s.lon,current:'us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',timezone:'auto'}),current);if(!data?.current||!isNum(data.current.us_aqi))throw Error('Air unavailable');aqCache.set(s.key,{data,at:Date.now()});if(aqCache.size>25)aqCache.delete(aqCache.keys().next().value);if(current())s.air=data;}
+ catch{if(current())s.airError=true;}finally{s.airPending=false;if(current())render();}
 }
-function mode(){render();if(expert()&&selected?.weather)void airLoad(sequence);}
+function mode(){render();if(expert()&&selected?.weather)void airLoad(selected);}
 function open(){document.getElementById('weather-section').scrollIntoView({behavior:'instant',block:'start'});}
 async function retryJson(url,stillCurrent){
  let failure;
@@ -108,12 +135,12 @@ async function retryJson(url,stillCurrent){
 async function search(value){
  const n=++searchSeq,results=document.getElementById('wx-results');results.replaceChildren();if(value.trim().length<2)return;
  results.textContent=L('loading');
- try{const data=await retryJson(params('https://geocoding-api.open-meteo.com/v1/search',{name:value.trim().slice(0,100),count:8,language:lang(),format:'json'}),()=>n===searchSeq);if(n!==searchSeq||!data)return;results.replaceChildren();
- (data.results||[]).filter(x=>validCoord(x.latitude,x.longitude)).forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=[x.name,x.admin1,x.country].filter(Boolean).join(' · ');b.onclick=()=>{results.replaceChildren();focusCoordinate(x.latitude,x.longitude,1.5);loadWeather(x.latitude,x.longitude,b.textContent);};results.append(b);});
- if(!results.children.length)results.textContent=L('none');
+ try{const places=await discoveryPlaces();if(n!==searchSeq)return;const data=await searchLocalPlaces(value,places,12);if(n!==searchSeq)return;results.replaceChildren();
+ data.forEach(x=>{const b=document.createElement('button');b.type='button';b.textContent=discoveryPlaceName(x);b.onclick=()=>{results.replaceChildren();chooseHomePlace(x,{focus:true});};results.append(b);});
+ if(data.remoteUnavailable)results.append(document.createTextNode(t('gates.placeLimited')));if(!results.children.length&&!data.remoteUnavailable)results.textContent=L('none');
  }catch{if(n===searchSeq)results.textContent=L('locError');}
 }
-function bind(){document.getElementById('weather-open').onclick=open;document.getElementById('wx-form').onsubmit=e=>{e.preventDefault();search(document.getElementById('wx-query').value);};document.getElementById('wx-title').textContent=L('heading');document.getElementById('wx-query').placeholder=L('search');document.getElementById('wx-find').textContent=L('find');document.getElementById('weather-open').textContent=L('open');mode();}
-window.SmnmWeather={load,mode,bind,open,uvRisk,aqiRisk,rainOutlook};
-window.addEventListener('DOMContentLoaded',bind);window.addEventListener('languagechange',bind);
+function bind(){document.getElementById('home-choose').onclick=()=>openDiscovery('search',true);document.getElementById('home-details').onclick=()=>{if(homeSelected())refreshHomeWeather();open();};document.getElementById('wx-return-home').onclick=refreshHomeWeather;document.getElementById('weather-open').onclick=open;document.getElementById('wx-form').onsubmit=e=>{e.preventDefault();search(document.getElementById('wx-query').value);};document.getElementById('wx-title').textContent=L('heading');document.getElementById('wx-query').placeholder=L('search');document.getElementById('wx-find').textContent=L('find');document.getElementById('weather-open').textContent=L('open');mode();}
+window.SmnmWeather={load,mode,bind,open,uvRisk,aqiRisk,rainOutlook,clear:()=>{sequence++;homeSequence++;searchSeq++;selected=null;homeRecord=null;render();}};
+window.addEventListener('DOMContentLoaded',bind);window.addEventListener('languagechange',bind);window.addEventListener('smnm-home-change',compactHome);
 })();

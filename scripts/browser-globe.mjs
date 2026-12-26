@@ -15,7 +15,7 @@ let browser;
 const liveHosts=new Set(['api.open-meteo.com','air-quality-api.open-meteo.com','geocoding-api.open-meteo.com']);
 const livePayloads=new Map(),capturing=[];
 try{
- browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ browser=await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  for(const mode of [{touch:false,viewport:{width:1440,height:900},name:'MOUSE'},{touch:true,viewport:{width:390,height:844},name:'TOUCH-PORTRAIT'},{touch:true,viewport:{width:856,height:384},name:'TOUCH-LANDSCAPE'},{touch:true,viewport:{width:320,height:700},name:'WEATHER-320'}]){
   const {touch,viewport,name}=mode;
   const context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,deviceScaleFactor:1});
@@ -26,7 +26,12 @@ try{
   });
   await page.route('**/*',route=>{
     const u=new URL(route.request().url());
-    if(u.origin===base||u.hostname==='unpkg.com')return route.continue();
+    if(u.origin===base)return route.continue();
+    if(u.hostname==='unpkg.com'){
+      const file=u.pathname.split('/').at(-1);
+      if(process.env.TEST_CDN_DIR&&['leaflet.css','leaflet.js','globe.gl.min.js'].includes(file))return readFile(join(process.env.TEST_CDN_DIR,file)).then(body=>route.fulfill({body,contentType:file.endsWith('.css')?'text/css':'text/javascript',headers:{'access-control-allow-origin':'*'}}));
+      return route.continue();
+    }
     if(liveHosts.has(u.hostname)){
       if(name==='MOUSE')return route.continue();
       const body=livePayloads.get(u.href);
@@ -41,7 +46,7 @@ try{
   assert.equal(await page.locator('#map-filters').getAttribute('open'),null);
   await page.locator('#map-filters summary').click();assert.notEqual(await page.locator('#map-filters').getAttribute('open'),null);
   await page.locator('#map-filters summary').click();
-  await page.locator('#advanced-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),true);assert.notEqual(await page.locator('#map-filters').getAttribute('open'),null);
+  await page.locator('#advanced-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),true);assert.equal(await page.locator('#map-filters').getAttribute('open'),touch?null:'');
   assert.equal(await page.evaluate(()=>localStorage.getItem('smnm-experience-mode')),'advanced');
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('.sources-block').isVisible(),false);
   console.log(name+' PASS citizen/advanced switching and persistence');
@@ -51,7 +56,7 @@ try{
   if(viewport.width===320){let seen=0;await page.route('https://geocoding-api.open-meteo.com/**',route=>++seen===1?route.abort():route.fallback());}
   await page.locator('#wx-find').click();
   await page.waitForSelector('#wx-results button',{timeout:24000});
-  const palms=page.locator('#wx-results button').filter({hasText:/Tocantins/i}).first();
+  const palms=page.locator('#wx-results button').filter({hasText:/Tocantins|\bTO\b/i}).first();
   assert.ok(await palms.count(),'Palmas (Tocantins) expected from geocoder');
   await palms.click();
   await page.waitForSelector('#weather-card .wx-main',{timeout:22000});
@@ -66,15 +71,21 @@ try{
   assert.ok(await page.locator('#weather-card').evaluate(e=>e.scrollWidth<=e.clientWidth+2),'weather card overflow');
   await page.locator('#citizen-mode').click();
   assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
+  // Point weather is an explicit temporary exploration; the saved-city summary remains.
   await page.evaluate(()=>map.fire('click',{latlng:L.latLng(51.5074,-0.1278)}));
+  assert.match(await page.locator('#home-compact-name').innerText(),/Palmas/);
+  assert.ok(await page.locator('#wx-context').isVisible());
   await page.waitForFunction(()=>document.querySelector('#weather-card h3')?.textContent.includes('51.507')&&!!document.querySelector('#weather-card .wx-main'),{},{timeout:22000});
   await page.route('**/v1/forecast?*',r=>r.abort());
   await page.evaluate(()=>map.fire('click',{latlng:L.latLng(0,0)}));
   await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.match(/indisponível|unavailable|no disponible/i),{},{timeout:22000});
   assert.equal(await page.locator('#weather-card .wx-main').count(),0);
   await page.unroute('**/v1/forecast?*');
+  await page.locator('#wx-return-home').click();
+  await page.waitForFunction(()=>document.querySelector('#weather-card h3').textContent.includes('Palmas'));
+  await page.evaluate(()=>clearHomePlace());
   assert.equal(errors.length,0,errors.join('\n'));
-  if(name==='MOUSE'){await Promise.all(capturing);for(const host of liveHosts)assert.ok([...livePayloads.keys()].some(url=>new URL(url).hostname===host),'real response missing: '+host);}
+  if(name==='MOUSE'){await page.evaluate(()=>searchLocalPlaces('London',[],12));await Promise.all(capturing);for(const host of liveHosts)assert.ok([...livePayloads.keys()].some(url=>new URL(url).hostname===host),'real response missing: '+host);}
   console.log(name+' PASS '+(name==='MOUSE'?'live provider city weather':'same-run live response replay')+', citizen/expert, hourly/daily, UV + AQI, map click, network error and overflow');
 
   // Real provider response was verified separately; test bounded CAP alert logic with precise XML.

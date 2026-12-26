@@ -65,6 +65,9 @@ jobs:
       - name: Testar mapa térmico
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: node scripts/browser-ocean.mjs
+      - name: Validar interface, cidade salva e estados de origem
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: node scripts/browser-gates.mjs
       - run: node scripts/update-data.mjs
       - name: Bloquear publicação inconsistente
         run: REQUIRE_GENERATED_SNAPSHOT=1 node scripts/validate-site.mjs

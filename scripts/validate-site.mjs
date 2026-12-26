@@ -28,7 +28,7 @@ async function json(file) {
 async function validateRequiredFiles() {
   const required = [
     'index.html', 'metodologia.html', 'app.js', 'ocean-thermal.js','ocean-thermal.css','data/ocean-thermal.json','data/air-thermal-native.json','scripts/update-ocean-thermal.py','scripts/hydrate-thermal-assets.mjs', 'bootstrap.js', 'i18n.js', 'methodology.js', 'integrity.js', 'media-context.js', 'media-context.css', 'experience.js', 'experience.css', 'discovery.js', 'daily.js', 'daily.css', 'icon-192.png', 'icon-512.png','mobile-plans.js','mobile-plans.css','adaptive.css',
-    'styles.css', 'enhancements.css', 'methodology.css', 'favicon.svg', 'manifest.webmanifest',
+    'styles.css', 'enhancements.css', 'methodology.css', 'gates.css', 'weather-panel.js', 'weather-panel.css', 'weather-risks.js', 'favicon.svg', 'manifest.webmanifest',
     'robots.txt', 'sitemap.xml', 'data/snapshot.json', 'data/admin1.json', 'assets/earth-night.jpg',
     'assets/earth-topology.png', 'scripts/update-data.mjs', 'scripts/update-temperature.py'
   ];
