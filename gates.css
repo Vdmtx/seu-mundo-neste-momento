@@ -13,7 +13,7 @@
 #shared-event-status{padding:11px 14px;background:var(--panel2);border-block:1px solid var(--line2);font-size:13px}
 #shared-event-status a{color:var(--cyan);display:block;padding:4px 0}
 #map-tile-notice{position:absolute;z-index:490;bottom:18px;left:50%;transform:translateX(-50%);max-width:min(90%,420px);width:max-content;padding:8px 10px;background:var(--panel);border:1px solid var(--line2);font-size:12px;display:flex;gap:6px;align-items:center}
-#map-tile-notice[hidden],#shared-event-status[hidden]{display:none!important}
+#map-tile-notice[hidden],#shared-event-status[hidden],#shared-event-source[hidden]{display:none!important}
 #map-tile-retry{white-space:normal;max-width:120px}
 #world-lead-section{display:grid;padding:8px;gap:5px}
 body[data-experience="advanced"] #world-lead-section{display:none}

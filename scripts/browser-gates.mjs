@@ -122,7 +122,7 @@ try{
   const invalid=new URL(active);invalid.searchParams.set('event','<invalid>');
   await page.goto(invalid.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
   assert.match(await page.locator('#shared-event-message').innerText(),/inválido/);
-  assert.equal(await page.locator('#shared-event-source').isVisible(),false);
+  assert.equal(await page.locator('#shared-event-source').isVisible(),false);assert.equal(await page.locator('#shared-event-source').getAttribute('href'),null);
   earthquakeMode='event';nasaMode='down';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='partial');
   assert.equal(await page.locator('#visible-count').textContent(),'1');assert.match(await page.locator('#stage-event-status').innerText(),/Dados parciais/);
   earthquakeMode='empty';nasaMode='empty';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');

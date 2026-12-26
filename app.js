@@ -441,8 +441,8 @@ function openSharedEvent(){
  if(id.length<=120&&state.events.some(e=>e.id===id)){box.hidden=true;selectEvent(id);return;}
  box.hidden=false;
  message.textContent=!id||id.length>120||!/^[A-Za-z0-9_-]+$/.test(id)?t('gates.invalidEvent'):t('gates.missingEvent');
- link.hidden=true;
- if(/^usgs-[A-Za-z0-9]+$/.test(id)){link.href='https://earthquake.usgs.gov/earthquakes/eventpage/'+encodeURIComponent(id.slice(5))+'/executive';link.hidden=false;}
+ link.hidden=true;link.removeAttribute('href');
+ if(/^usgs-[A-Za-z0-9]{4,40}$/.test(id)){link.href='https://earthquake.usgs.gov/earthquakes/eventpage/'+encodeURIComponent(id.slice(5))+'/executive';link.hidden=false;}
  else if(/^eonet-EONET_\d+$/.test(id)){link.href='https://eonet.gsfc.nasa.gov/api/v3/events/'+encodeURIComponent(id.slice(6));link.hidden=false;}
 }
 function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); selectThermalPoint(event.lat,event.lon); if(!homeSelected()){loadWeather(event.lat, event.lon,event.location); loadNews(event.location, event.lat, event.lon);} setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
