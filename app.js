@@ -1404,8 +1404,8 @@ function clusterGlobeEvents(points) {
 function syncLayerStatus(){
  const checked=id=>state.sources.has(id);
  const pending=(pt,en,es)=>mapLabel(pt,en,es);
- $('#air-status').textContent=!state.showAir?t('status.airOff'):state.airQuality.length?t('layer.airPoints',{count:state.airQuality.length}):checked('snapshot')?t('layer.airUnavailable'):pending('AR: CONSULTANDO','AIR: LOADING','AIRE: CONSULTANDO');
- $('#iss-status').textContent=!state.showIss?pending('ISS: DESATIVADA NO MAPA','ISS: OFF ON MAP','ISS: DESACTIVADA EN MAPA'):state.iss?`ISS: ${state.iss.lat.toFixed(2)}°, ${state.iss.lon.toFixed(2)}° · ${Math.round(state.iss.altitude)} KM · ${fmtTime(state.iss.timestamp)}${(!state.sources.get('iss')?.ok||Date.now()-Date.parse(state.iss.timestamp)>60000)?' · '+t('sources.stale'):''}`:checked('iss')?t('iss.unavailable'):t('status.issWaiting');
+ $('#air-status').textContent=!state.showAir?t('status.airOff'):state.airQuality.length?t('layer.airPoints',{count:state.airQuality.length}):checked('snapshot')?t('layer.airUnavailable'):t('gates.airLoading');
+ $('#iss-status').textContent=!state.showIss?t('gates.issOff'):state.iss?`ISS: ${state.iss.lat.toFixed(2)}°, ${state.iss.lon.toFixed(2)}° · ${Math.round(state.iss.altitude)} KM · ${fmtTime(state.iss.timestamp)}${(!state.sources.get('iss')?.ok||Date.now()-Date.parse(state.iss.timestamp)>60000)?' · '+t('sources.stale'):''}`:checked('iss')?t('iss.unavailable'):t('status.issWaiting');
  $('#aurora-status').textContent=!state.showAurora?t('status.auroraOff'):!checked('ovation')?pending('AURORA: CONSULTANDO','AURORA: LOADING','AURORA: CONSULTANDO'):state.sources.get('ovation').ok?t('layer.auroraCells',{count:state.aurora.length}):pending('AURORA: FONTE INDISPONÍVEL','AURORA: SOURCE UNAVAILABLE','AURORA: FUENTE NO DISPONIBLE');
  if(state.showRegions&&!state.admin1.length)$('#region-status').textContent=checked('natural-earth')?t('layer.regionsUnavailable'):t('layer.regionsLoading');
  else if(!state.showRegions)$('#region-status').textContent=t('status.regionsOff');
@@ -1585,8 +1585,8 @@ function bind() {
   $('#intel-form').onsubmit = event => {event.preventDefault();const value=$('#region-input').value.trim();if(!value)return;openDiscovery('search');discovery('query').value=value;discoverySearch();};
   $('#notification-button').onclick = enableNotifications;
   $('#my-world-button').onclick = openMyWorld; $('#my-world-close').onclick = () => $('#my-world-dialog').close();
-  $('#my-world-search-form').onsubmit = event => { event.preventDefault(); searchMyWorldRegions($('#my-world-search').value,true); };
-  let myWorldSearchTimer; $('#my-world-search').oninput = event => { clearTimeout(myWorldSearchTimer); myWorldSearchTimer = setTimeout(() => searchMyWorldRegions(event.target.value), 180); };
+  let myWorldSearchTimer;$('#my-world-search-form').onsubmit = event => {event.preventDefault();clearTimeout(myWorldSearchTimer);searchMyWorldRegions($('#my-world-search').value,true);};
+  $('#my-world-search').oninput = event => { clearTimeout(myWorldSearchTimer); myWorldSearchTimer = setTimeout(() => searchMyWorldRegions(event.target.value), 180); };
   $('#my-world-apply').onclick = () => { state.myWorldActive = !state.myWorldActive; state.selected = null; renderAll(); renderMyWorld(); };
   $('#my-world-view').onchange = async event => { const requested = event.target.value === 'globe' ? 'globe' : 'map'; if (await switchView(requested)) { state.myWorld.preferredView = requested; saveMyWorld(); } else event.target.value = state.myWorld.preferredView; };
   $('#event-favorite-button').onclick = () => toggleFavoriteRegion(state.detailRegion);

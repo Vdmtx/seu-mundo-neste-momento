@@ -55,7 +55,7 @@ jobs:
           fi
           node scripts/hydrate-thermal-assets.mjs $seed
       - name: Executar regressões antes de publicar
-        run: node --test scripts/*.test.mjs
+        run: node --test scripts/*.test.mjs scripts/*.test.cjs
       - name: Instalar teste Chromium real (fora do artefato)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: npm install --prefix "$RUNNER_TEMP/smnm-browser" --no-save --no-package-lock playwright@1.55.0

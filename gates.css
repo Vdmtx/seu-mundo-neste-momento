@@ -20,7 +20,7 @@ body[data-experience="advanced"] #world-lead-section{display:none}
 #world-lead-pause{justify-self:end}
 #world-lead-pause[aria-pressed="true"]{border-color:var(--cyan);color:var(--cyan)}
 .stage-actions button[aria-pressed="true"]{border-color:var(--cyan);color:var(--cyan)}
-.stage-actions button[aria-pressed="false"]{border-color:var(--line2);color:var(--text)}
+.stage-actions button[aria-pressed="false"],.stage-actions #iss-stage-button{border-color:var(--line2);color:var(--text)}
 .thermal-controls{flex-wrap:wrap;min-width:0}
 .thermal-controls label,.thermal-controls select{min-width:0;max-width:100%;overflow-wrap:anywhere}
 @media(max-width:900px){

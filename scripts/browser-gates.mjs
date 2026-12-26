@@ -60,7 +60,7 @@ try{
   assert.match(await page.locator('#stage-event-status').innerText(),/Consultando/);
   const mapBox=await page.locator('#map').boundingBox();
   assert.ok(mapBox.y<viewport.height-180,'map not in first screen: '+JSON.stringify(mapBox));
-  assert.ok(await page.locator('.value-proposition').isVisible());
+  assert.ok(await page.locator('.value-proposition').isVisible());assert.equal(await page.locator('#temperature-status').textContent().then(x=>x.includes('DESATIVADA')),false);
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow');
   earthquakeMode='event';nasaMode='empty';release();
@@ -117,7 +117,7 @@ try{
   assert.match(await page.locator('#home-compact-name').textContent(),/Rio de Janeiro.*RJ/);
   const missing=new URL(active);missing.searchParams.set('event','usgs-expiredQA');
   await page.goto(missing.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
-  assert.match(await page.locator('#shared-event-message').innerText(),/não encontrada/);
+  assert.match(await page.locator('#shared-event-message').innerText(),/não encontrada/);assert.ok((await page.locator('#shared-event-status').boundingBox()).y<viewport.height);
   assert.match(await page.locator('#shared-event-source').getAttribute('href'),/expiredQA/);
   const invalid=new URL(active);invalid.searchParams.set('event','<invalid>');
   await page.goto(invalid.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');

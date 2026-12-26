@@ -64,7 +64,7 @@ jobs:
       - name: Atualizar análise oceânica NOAA (SST e anomalia)
         run: python scripts/update-ocean-thermal.py
       - name: Executar regressões antes de publicar
-        run: node --test scripts/*.test.mjs
+        run: node --test scripts/*.test.mjs scripts/*.test.cjs
       - name: Atualizar snapshot público
         run: node scripts/update-data.mjs
       - name: Bloquear publicação inconsistente
