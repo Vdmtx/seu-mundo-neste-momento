@@ -33,7 +33,7 @@ try{
   const touch=viewport.width<=390,context=await browser.newContext({viewport,hasTouch:touch,isMobile:touch,locale:'pt-BR',deviceScaleFactor:1});
   const page=await context.newPage(),errors=[],net=[];page.on('pageerror',e=>errors.push(e.message));
   let earthquakeMode='hold',nasaMode='hold',airDown=false;
-  await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true});Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new DOMException('QA denied','NotAllowedError'))},configurable:true});});
+  await page.addInitScript(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true});Object.defineProperty(navigator,'clipboard',{value:{writeText:txt=>window.__qaClipboardAllow?(window.__qaClipboardText=txt,Promise.resolve()):Promise.reject(new DOMException('QA denied','NotAllowedError'))},configurable:true});});
   let release;const hold=new Promise(r=>release=r);
   await page.route('**/*',async r=>{
    const u=new URL(r.request().url());net.push(u.hostname);
@@ -102,7 +102,10 @@ try{
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('#weather-card .wx-main');
   assert.match(await page.locator('#weather-card h3').innerText(),/Palmas.*TO/);
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
-  assert.ok(await page.evaluate(()=>map.getCenter().distanceTo(L.latLng(discoveryReference.lat,discoveryReference.lon))<100));
+  const restoredMap=await page.evaluate(()=>({zoom:map.getZoom(),center:map.getCenter(),distance:map.getCenter().distanceTo(L.latLng(discoveryReference.lat,discoveryReference.lon))}));
+  assert.equal(restoredMap.zoom,5,JSON.stringify(restoredMap));
+  // Leaflet at zoom 5 rounds the displayed centre to CSS pixels (~4.9 km/pixel at the equator).
+  assert.ok(restoredMap.distance<10000,JSON.stringify(restoredMap));
   await page.waitForFunction(()=>state.events.some(e=>e.id==='usgs-usqa123'));
   await page.locator('#event-feed [data-id="usgs-usqa123"]').click();
   await page.waitForSelector('#event-dialog[open]');
@@ -113,6 +116,11 @@ try{
   assert.equal(await page.locator('#event-share-url').innerText(),shareHref);
   assert.ok(await page.locator('#event-share-url').isVisible());
   const sharedUrl=new URL(shareHref);assert.equal(sharedUrl.searchParams.get('event'),'usgs-usqa123');assert.equal(sharedUrl.searchParams.get('utm_source'),'smnm');assert.equal(sharedUrl.searchParams.get('utm_medium'),'share');assert.equal(sharedUrl.searchParams.get('utm_campaign'),'evento');assert.equal(sharedUrl.searchParams.has('teste'),false);
+  await page.evaluate(()=>{window.__qaClipboardAllow=true;});
+  await page.locator('#event-copy-link').click();
+  assert.equal(await page.evaluate(()=>window.__qaClipboardText),shareHref);
+  assert.match(await page.locator('#event-share-status').innerText(),/LINK COPIADO/);
+  await page.evaluate(()=>{window.__qaClipboardAllow=false;});
   await page.locator('#event-copy-link').click();
   assert.match(await page.locator('#event-share-status').innerText(),/copiar automaticamente/);
   assert.equal(await page.locator('#event-share-url').innerText(),shareHref);
@@ -133,16 +141,16 @@ try{
   await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('Qualidade do ar indisponível'),{},{timeout:18000});
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('#weather-card .wx-tile').count(),0);
   airDown=false;await page.locator('#advanced-mode').click();
-  await page.waitForFunction(()=>document.querySelector('#weather-card').innerText.includes('91'));
+  await page.waitForFunction(()=>[...document.querySelectorAll('#weather-card .wx-tile')].some(tile=>tile.innerText.includes('AQI')&&tile.querySelector('strong')?.textContent==='91'));
   assert.match(await page.locator('#weather-card').innerText(),/Modelo para Rio de Janeiro/);
   assert.match(await page.locator('#local-air-card').innerText(),/acima de 100 km/);
   assert.doesNotMatch(await page.locator('#local-air-card').innerText(),/AQI.*63/);
   await page.locator('#citizen-mode').click();assert.equal(await page.locator('#local-air-card').isVisible(),false);
   await page.locator('#world-lead-pause').click();assert.equal(await page.locator('#world-lead-pause').getAttribute('aria-pressed'),'true');
-  const active=new URL(base+query);active.searchParams.set('event','usgs-usqa123');
+  const active=new URL(shareHref);active.searchParams.set('teste','1');
   await page.goto(active.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#event-dialog[open]');
   assert.match(await page.locator('#event-detail-location').textContent(),/Palu/);assert.match(await page.locator('#event-plain-what').textContent(),/Palu/);
-  assert.match(page.url(),/utm_source=community/);
+  assert.match(page.url(),/utm_source=smnm/);assert.match(page.url(),/utm_campaign=evento/);
   assert.match(await page.locator('#home-compact-name').textContent(),/Rio de Janeiro.*RJ/);
   const missing=new URL(active);missing.searchParams.set('event','usgs-expiredQA');
   await page.goto(missing.href,{waitUntil:'domcontentloaded'});await page.waitForSelector('#shared-event-status:not([hidden])');
