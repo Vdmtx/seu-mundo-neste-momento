@@ -12,6 +12,7 @@ document.documentElement.style.colorScheme = initialTheme;
 window.dataLayer = window.dataLayer || [];
 window.gtag = function gtag() { window.dataLayer.push(arguments); };
 let analyticsLoaded = false;
+const analyticsLandingURL=location.href;
 
 gtag('consent', 'default', {
   analytics_storage: 'denied',
@@ -48,7 +49,7 @@ function loadAnalytics() {
   analyticsLoaded = true;
   gtag('consent', 'update', { analytics_storage: 'granted' });
   gtag('js', new Date());
-  gtag('config', 'G-3BHTT4DGNX', { send_page_view: true });
+  gtag('config', 'G-3BHTT4DGNX', { send_page_view: true, page_location: analyticsLandingURL });
   const script = document.createElement('script');
   script.async = true;
   script.src = 'https://www.googletagmanager.com/gtag/js?id=G-3BHTT4DGNX';

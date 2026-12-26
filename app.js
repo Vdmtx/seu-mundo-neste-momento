@@ -17,7 +17,7 @@ const state = {
   thermalMode: 'air', oceanActive: null, selected: null, selectedRegion: null, category: 'all', priority: false, showTemperature: true, showAurora: false, temperatureOnly: false,
   showAir: true, showIss: false, showRegions: false, showConflicts: true, showDaylight: true, showSatellite: true,
   view: 'map', updatedAt: null, snapshot: null, notificationsReady: false, newsQuery: null, selectedConflict: null, expandedGlobeCluster: null,
-  myWorld: readMyWorld(), myWorldActive: false, detailRegion: null
+  myWorld: readMyWorld(), myWorldActive: false, detailRegion: null, worldPhase:'loading'
 };
 const categories = [['all', '00', 'cat.all'], ['earthquakes', '01', 'cat.earthquakes'], ['wildfires', '02', 'cat.wildfires'], ['storms', '03', 'cat.storms'], ['volcanoes', '04', 'cat.volcanoes'], ['floods', '05', 'cat.floods'], ['tsunamis', '06', 'cat.tsunamis'], ['landslides', '07', 'cat.landslides'], ['damFailures', '08', 'cat.damFailures'], ['other', '09', 'cat.other'], ['hazmat', '!', 'cat.hazmat'], ['nuclear', '!!', 'cat.nuclear']];
 const myWorldCategoryIds = ['earthquakes', 'wildfires', 'storms', 'volcanoes', 'floods', 'tsunamis', 'landslides', 'damFailures', 'other'];
@@ -32,7 +32,7 @@ function readMyWorld() {
   try {
     const stored = JSON.parse(localStorage.getItem('my-world-preferences-v1') || 'null');
     if (!stored || typeof stored !== 'object') return fallback;
-    const regions = Array.isArray(stored.regions) ? stored.regions.filter(region => region && typeof region.id === 'string' && typeof region.name === 'string' && Number.isFinite(Number(region.lat)) && Number.isFinite(Number(region.lon))).slice(0, 20).map(region => ({ id: region.id, name: region.name, country: String(region.country || ''), lat: Number(region.lat), lon: Number(region.lon) })) : [];
+    const regions = Array.isArray(stored.regions) ? stored.regions.filter(region => region && typeof region.id === 'string' && typeof region.name === 'string' && Number.isFinite(Number(region.lat)) && Number.isFinite(Number(region.lon))).slice(0, 20).map(region => ({ id: region.id, name: region.name, country: String(region.country || ''), uf:String(region.uf||''),admin1:String(region.admin1||''),admin2:String(region.admin2||''),kind:region.kind||'region', lat: Number(region.lat), lon: Number(region.lon) })) : [];
     const allowed = new Set(['earthquakes', 'wildfires', 'storms', 'volcanoes', 'floods', 'tsunamis', 'landslides', 'damFailures', 'other']);
     const selectedCategories = Array.isArray(stored.categories) ? [...new Set(stored.categories.filter(category => allowed.has(category)))] : [];
     return { regions, categories: selectedCategories, preferredView: stored.preferredView === 'globe' ? 'globe' : 'map' };
@@ -96,12 +96,12 @@ function symbolLabel(kind) {
 
 function safeUrl(value) { try { const url = new URL(String(value)); return ['http:', 'https:'].includes(url.protocol) ? url.href : '#'; } catch { return '#'; } }
 function timeoutFetch(url, options = {}, ms = 15000) { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), ms); return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer)); }
-async function json(url, ms = 15000) { const response = await timeoutFetch(url, { headers: { Accept: 'application/json' } }, ms); if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }
+async function json(url, ms = 15000) { const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),ms); try{const response=await fetch(url,{headers:{Accept:'application/json'},signal:controller.signal});if(!response.ok)throw new Error(`HTTP ${response.status}`);return await response.json();}finally{clearTimeout(timer);} }
 function source(id, label, ok, count = 0, message = '', publishedAt = null, staleAfterMs = null) { state.sources.set(id, { id, label, ok, count, message, publishedAt, staleAfterMs, checkedAt: new Date().toISOString() }); renderSources(); }
 function riskForQuake(magnitude) { return magnitude >= 6.5 ? 'critical' : magnitude >= 5.5 ? 'high' : magnitude >= 4.5 ? 'medium' : 'low'; }
 function naturalCategory(raw = '') { const text = raw.toLowerCase(); if (text.includes('wildfire')) return 'wildfires'; if (text.includes('storm') || text.includes('cyclone') || text.includes('severe')) return 'storms'; if (text.includes('volcano')) return 'volcanoes'; if (text.includes('tsunami')) return 'tsunamis'; if (text.includes('landslide')) return 'landslides'; if (text.includes('flood')) return 'floods'; return 'other'; }
 function naturalRisk(category, date) { const hours = (Date.now() - new Date(date).getTime()) / 36e5; if (category === 'volcanoes' || category === 'storms') return hours < 48 ? 'high' : 'medium'; if (category === 'wildfires' || category === 'floods') return hours < 72 ? 'medium' : 'low'; return 'low'; }
-function fmtTime(value, withDate = false) { const date = new Date(value); if (value == null || Number.isNaN(+date)) return '—'; return new Intl.DateTimeFormat(window.i18n.locale(), withDate ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' } : { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(date) + ' UTC'; }
+function fmtTime(value, withDate = false) { const date = new Date(value); if (value == null || Number.isNaN(+date)) return '—'; return new Intl.DateTimeFormat(window.i18n.locale(), {day:'2-digit',month:'short',...(date.getUTCFullYear()!==new Date().getUTCFullYear()?{year:'numeric'}:{}),hour:'2-digit',minute:'2-digit',timeZone:'UTC'}).format(date) + ' UTC'; }
 function timeAgo(value) { const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000)); const relative = new Intl.RelativeTimeFormat(window.i18n.locale(), { numeric: 'always', style: 'narrow' }); if (seconds < 60) return relative.format(-seconds, 'second'); if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), 'minute'); return relative.format(-Math.floor(seconds / 3600), 'hour'); }
 function sourceFreshness(item) { const publishedDate = new Date(item.publishedAt); const hasPublication = item.publishedAt && !Number.isNaN(+publishedDate); const reference = hasPublication ? item.publishedAt : item.checkedAt; const age = Date.now() - new Date(reference).getTime(); const stale = item.ok && item.staleAfterMs != null && Number.isFinite(age) && age > item.staleAfterMs; return { stale, text: `${t(hasPublication ? 'sources.published' : 'sources.checked')} ${timeAgo(reference)}` }; }
 function tableLast(raw) { if (!Array.isArray(raw) || !raw.length) return null; if (raw[0] && typeof raw[0] === 'object' && !Array.isArray(raw[0])) return raw.reduce((latest, row) => !latest || new Date(row.time_tag || 0) > new Date(latest.time_tag || 0) ? row : latest, null); if (raw.length < 2 || !Array.isArray(raw[0])) return null; const headers = raw[0]; for (let index = raw.length - 1; index > 0; index--) if (Array.isArray(raw[index])) return Object.fromEntries(headers.map((key, column) => [key, raw[index][column]])); return null; }
@@ -122,6 +122,7 @@ async function loadSnapshot() {
     state.temperatureGrid = next.temperatureGrid || null; if(thermalPoint&&!oceanMode())void loadNativeAir();
     state.temperature = [];
     state.news = next.news || [];
+    syncLayerStatus();
     state.conflictNews = next.conflictNews || [];
     if (state.admin1.length) { rebuildNewsRegions(); rebuildConflictRegions(); }
     if(!next.newsOnly){
@@ -142,7 +143,7 @@ async function loadSnapshot() {
       state.airQuality=[];state.temperatureGrid=null;
       if(state.admin1.length){rebuildNewsRegions();rebuildConflictRegions()}
     }
-    source('snapshot','SMNM',false,0,error.message,previous?.generatedAt,45*60000);
+    source('snapshot','SMNM',false,0,error.message,previous?.generatedAt,45*60000);syncLayerStatus();
   }
   window.dispatchEvent(new Event('smnm-bulletin'));
 }
@@ -154,6 +155,7 @@ let worldRequest=null;
 async function loadWorld(bulletinReady){
  if(worldRequest)return worldRequest;
  worldRequest=(async()=>{
+  if(!state.updatedAt){state.worldPhase='loading';renderFeed();}
   const feeds=Promise.allSettled([json(API.usgs),json(API.eonet)]);
   await bulletinReady;
   const tasks=await feeds, now=Date.now(),checkedAt=new Date(now).toISOString();
@@ -184,6 +186,10 @@ async function loadWorld(bulletinReady){
   }
   state.events=dedupeEvents(events).sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp));
   state.updatedAt=checkedAt;
+  const eventSources=['usgs','eonet','gdacs','tsunami'].map(id=>state.sources.get(id));
+  const answered=eventSources.filter(x=>x?.ok&&!sourceFreshness(x).stale).length;
+  state.worldPhase=answered===eventSources.length&&state.sources.get('snapshot')?.ok?'ready':answered||state.events.length?'partial':'unavailable';
+  renderSources();
   if(state.selected&&!state.events.some(e=>e.id===state.selected))state.selected=null;
   window.dispatchEvent(new Event('smnm-world'));
   try{processCriticalNotifications();}catch(error){console.warn('Notification unavailable',error);}
@@ -211,7 +217,7 @@ async function loadIss() {
     else source('iss', 'ISS / WTIA', false, 0, error.message);
     $('#iss-status').textContent = fallback ? t('iss.snapshot') : t('iss.unavailable');
   }
-  if(state.showIss&&!state.temperatureOnly)renderGlobeData();
+  syncLayerStatus();if(state.showIss&&!state.temperatureOnly)renderGlobeData();
 }
 
 function spaceTimes(){
@@ -241,7 +247,7 @@ async function loadSpace() {
     const raw = results[3].value;
     state.aurora = (raw.coordinates || []).flatMap(point => { const rawLon = num(point[0]), lat = num(point[1]), intensity = num(point[2]); if (rawLon == null || lat == null || intensity == null || intensity < 3) return []; const lon = rawLon > 180 ? rawLon - 360 : rawLon; return Math.abs(Math.round(lat)) % 2 || Math.abs(Math.round(lon)) % 2 ? [] : [{ lat, lon, intensity }]; });
     source('ovation', 'NOAA OVATION', true, state.aurora.length, '', raw['Observation Time'] || raw['Forecast Time'] || null, 90 * 60000);
-  } else { state.aurora = state.snapshot?.aurora || []; source('ovation', 'NOAA OVATION', state.aurora.length > 0, state.aurora.length, results[3].reason?.message); }
+  } else { state.aurora = state.snapshot?.aurora || []; source('ovation', 'NOAA OVATION', false, state.aurora.length, results[3].reason?.message,state.snapshot?.generatedAt||null,90*60000); }
   $('#aurora-status').textContent = state.showAurora ? t('layer.auroraCells', { count: state.aurora.length }) : t('status.auroraOff'); renderGlobeData();
 }
 
@@ -389,6 +395,7 @@ function setTemperatureOnly(active) {
   toggleSatellite(state.showSatellite);
   if (temperatureVisible()) loadTemperature();
   else { $('#temperature-status').textContent = t('status.temperatureOff'); renderGlobeData(); }
+  if(typeof renderFeed==='function')renderFeed();
 }
 
 async function loadTemperature() {
@@ -420,10 +427,25 @@ function displayEventTitle(event) {
   if (/^NOAA PA|^NOAA PH/.test(event.source)) return t('event.tsunami');
   return event.title;
 }
-function renderCategories() { $('#category-list').innerHTML = categories.map(([id, , labelKey]) => { const count = id === 'all' ? state.events.length : state.events.filter(event => event.category === id).length; if (['nuclear', 'hazmat'].includes(id) && count === 0) return ''; const active = state.category === id; return `<button class="category ${active ? 'active' : ''}" data-category="${id}">${symbolMarkup(id, active ? '#c7ff4a' : '#60e6da', active)}<span>${esc(t(labelKey))}</span><span class="count">${count}</span></button>`; }).join(''); document.querySelectorAll('.category').forEach(button => button.onclick = () => { state.category = button.dataset.category; state.selected = null; renderAll(); }); }
-function renderSources() { const list = [...state.sources.values()]; const decorated = list.map(item => ({ ...item, freshness: sourceFreshness(item) })); $('#source-list').innerHTML = decorated.length ? decorated.map(item => `<div class="source-row ${item.ok ? 'ok' : ''} ${item.freshness.stale ? 'stale' : ''}" title="${esc(item.message || '')}"><span><i></i><span>${esc(item.label)}<small>${esc(item.freshness.text)}${item.freshness.stale ? ` · ${esc(t('sources.stale'))}` : ''}</small></span></span><b>${item.ok ? esc(t('sources.ok', { count: item.count })) : esc(t('sources.fail'))}</b></div>`).join('') : `<span class="muted">${esc(t('sources.loading'))}</span>`; const healthy = decorated.filter(item => item.ok && !item.freshness.stale).length; $('#source-count').textContent = healthy; $('#online-dot').className = `live-dot ${healthy === 0 ? 'offline' : healthy < decorated.length ? 'partial' : ''}`; $('#system-status').textContent = healthy === 0 ? t('system.offline') : healthy < decorated.length ? t('system.partial') : t('system.online'); }
-function renderFeed() { const available=filteredEvents(); const rank={critical:4,high:3,medium:2,low:1}; const rows = (citizenMode()?[...available].sort((a,b)=>(rank[b.severity]||0)-(rank[a.severity]||0)||Date.parse(b.timestamp)-Date.parse(a.timestamp)):available).slice(0, 12); $('#visible-count').textContent = filteredEvents().length; $('#feed-count').textContent = rows.length; $('#event-feed').innerHTML = rows.length ? rows.map(event => { const selected = state.selected === event.id; return `<button class="event-item ${selected ? 'active' : ''}" data-id="${esc(event.id)}">${symbolMarkup(symbolKind(event), severityColors[event.severity], selected)}<span><strong>${esc(displayEventTitle(event))}</strong><small>${esc(event.location)} · ${fmtTime(event.timestamp)}</small></span><span>${esc(event.metric)}</span></button>`; }).join('') : `<p class="muted" style="padding:18px">${esc(t('event.none'))}</p>`; document.querySelectorAll('.event-item').forEach(button => button.onclick = () => selectEvent(button.dataset.id)); if(!available.length&&(state.category!=='all'||state.priority||state.myWorldActive)){const reset=document.createElement('button');reset.type='button';reset.className='event-item reset-event-filters';const lang=window.i18n.language;reset.textContent=lang==='es'?'Mostrar todos los eventos':lang==='en'?'Show all events':'Exibir todos os eventos';reset.onclick=()=>{state.category='all';state.priority=false;state.myWorldActive=false;$('#priority-toggle').checked=false;updateMyWorldButton();renderAll();};$('#event-feed').append(reset);} }
-function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); loadWeather(event.lat, event.lon,event.location); loadNews(event.location, event.lat, event.lon); setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
+function renderCategories() { $('#category-list').innerHTML = categories.map(([id, , labelKey]) => { const count = id === 'all' ? state.events.length : state.events.filter(event => event.category === id).length; if (['nuclear', 'hazmat'].includes(id) && count === 0) return ''; const active = state.category === id; return `<button class="category ${active ? 'active' : ''}" data-category="${id}">${symbolMarkup(id, active ? '#c7ff4a' : '#60e6da', active)}<span>${esc(t(labelKey))}</span><span class="count">${state.worldPhase==='loading'||(!count&&state.worldPhase!=='ready')?'—':count}</span></button>`; }).join(''); document.querySelectorAll('.category').forEach(button => button.onclick = () => { state.category = button.dataset.category; state.selected = null; renderAll(); }); }
+function renderSources() { const list = [...state.sources.values()]; const decorated = list.map(item => ({ ...item, freshness: sourceFreshness(item) })); $('#source-list').innerHTML = decorated.length ? decorated.map(item => `<div class="source-row ${item.ok ? 'ok' : ''} ${item.freshness.stale ? 'stale' : ''}" title="${esc(item.message || '')}"><span><i></i><span>${esc(item.label)}<small>${esc(item.freshness.text)}${item.freshness.stale ? ` · ${esc(t('sources.stale'))}` : ''}</small></span></span><b>${item.ok ? esc(t('sources.ok', { count: item.count })) : esc(t('sources.fail'))}</b></div>`).join('') : `<span class="muted">${esc(t('sources.loading'))}</span>`; const healthy = decorated.filter(item => item.ok && !item.freshness.stale).length; $('#source-count').textContent = state.worldPhase==='loading'?'…':healthy; $('#online-dot').className = `live-dot ${healthy === 0 ? 'offline' : healthy < decorated.length ? 'partial' : ''}`; $('#system-status').textContent = state.worldPhase==='loading'?t('system.syncing'):healthy === 0 ? t('system.offline') : healthy < decorated.length || state.worldPhase!=='ready' ? t('system.partial') : t('system.online'); }
+function renderFeed() { const available=filteredEvents(); const rank={critical:4,high:3,medium:2,low:1}; const rows = (citizenMode()?[...available].sort((a,b)=>(rank[b.severity]||0)-(rank[a.severity]||0)||Date.parse(b.timestamp)-Date.parse(a.timestamp)):available).slice(0, 12); const phase=state.worldPhase,loading=phase==='loading',limited=phase==='partial'||phase==='unavailable';
+ $('#visible-count').textContent=state.temperatureOnly||loading||limited&&!available.length?'—':String(available.length);
+ $('#feed-count').textContent=loading||limited&&!rows.length?'—':String(rows.length);
+ $('#stage-event-status').textContent=t(state.temperatureOnly?'gates.thermalHidden':loading?'gates.loading':phase==='unavailable'?'gates.unavailable':phase==='partial'?'gates.partial':!available.length?'gates.empty':'gates.loaded');
+ $('#stage-event-status').dataset.phase=phase;
+ $('#stage-event-status').setAttribute('aria-busy',String(loading)); $('#event-feed').innerHTML = rows.length ? rows.map(event => { const selected = state.selected === event.id; return `<button class="event-item ${selected ? 'active' : ''}" data-id="${esc(event.id)}">${symbolMarkup(symbolKind(event), severityColors[event.severity], selected)}<span><strong>${esc(displayEventTitle(event))}</strong><small>${esc(event.location)} · ${fmtTime(event.timestamp)}</small></span><span>${esc(event.metric)}</span></button>`; }).join('') : `<p class="muted" style="padding:18px">${esc(t(loading?'gates.loading':limited?'gates.partialEmpty':'event.none'))}</p>`; document.querySelectorAll('.event-item').forEach(button => button.onclick = () => selectEvent(button.dataset.id)); if(!loading&&!available.length&&(state.category!=='all'||state.priority||state.myWorldActive)){const reset=document.createElement('button');reset.type='button';reset.className='event-item reset-event-filters';const lang=window.i18n.language;reset.textContent=lang==='es'?'Mostrar todos los eventos':lang==='en'?'Show all events':'Exibir todos os eventos';reset.onclick=()=>{state.category='all';state.priority=false;state.myWorldActive=false;$('#priority-toggle').checked=false;updateMyWorldButton();renderAll();};$('#event-feed').append(reset);} }
+function openSharedEvent(){
+ const id=new URL(location.href).searchParams.get('event');if(id===null)return;
+ const box=$('#shared-event-status'),link=$('#shared-event-source'),message=$('#shared-event-message');
+ if(id.length<=120&&state.events.some(e=>e.id===id)){box.hidden=true;selectEvent(id);return;}
+ box.hidden=false;
+ message.textContent=!id||id.length>120||!/^[A-Za-z0-9_-]+$/.test(id)?t('gates.invalidEvent'):t('gates.missingEvent');
+ link.hidden=true;link.removeAttribute('href');
+ if(/^usgs-[A-Za-z0-9]{4,40}$/.test(id)){link.href='https://earthquake.usgs.gov/earthquakes/eventpage/'+encodeURIComponent(id.slice(5))+'/executive';link.hidden=false;}
+ else if(/^eonet-EONET_\d+$/.test(id)){link.href='https://eonet.gsfc.nasa.gov/api/v3/events/'+encodeURIComponent(id.slice(6));link.hidden=false;}
+}
+function selectEvent(id, openDetails = true) { state.selected = id; const event = state.events.find(item => item.id === id); if (!event) return; renderSpotlight(event); renderFeed(); focusCoordinate(event.lat, event.lon, 1.6); selectThermalPoint(event.lat,event.lon); if(!homeSelected()){loadWeather(event.lat, event.lon,event.location); loadNews(event.location, event.lat, event.lon);} setCameraLink(cameraEventAllowed(event)?{lat:event.lat,lon:event.lon}:null); if (openDetails) openEventDetail(event); }
 function renderSpotlight(event) { if (!event) event = filteredEvents()[0]; if (!event) { for(const id of ['risk-chip','spot-title','spot-location','spot-summary','spot-metric','spot-source','spot-time','spot-coordinates'])$('#'+id).textContent='—'; $('#spot-link').hidden=true; $('#event-detail-button').hidden=true; return; } $('#risk-chip').textContent = t(`risk.${event.severity}`); $('#risk-chip').style.borderColor = severityColors[event.severity]; $('#risk-chip').style.color = severityColors[event.severity]; $('#spot-title').textContent = displayEventTitle(event).toUpperCase(); $('#spot-location').textContent = event.location; $('#spot-summary').textContent = event.summary; $('#spot-metric').textContent = event.metric; $('#spot-source').textContent = event.source+(event.cached?' · '+t('integrity.cached'):''); $('#spot-time').textContent = fmtTime(event.timestamp, true); $('#spot-coordinates').textContent = event.source==='COBERTURA JORNALÍSTICA MULTIFONTE'?t('integrity.approximate'):`${event.lat.toFixed(2)}, ${event.lon.toFixed(2)}`; const link = $('#spot-link'); const verified = safeUrl(event.url); link.hidden = verified === '#'; if (verified !== '#') link.href = verified; const details = $('#event-detail-button'); details.hidden = false; details.onclick = () => openEventDetail(event); showPlainSpot(event); renderCoordinate(event.lat, event.lon); }
 
 function eventCategoryLabel(event) { return t(categories.find(([id]) => id === event.category)?.[2] || 'cat.other'); }
@@ -450,21 +472,21 @@ function toggleFavoriteRegion(region) {
   if (!region) return;
   const existing = state.myWorld.regions.findIndex(item => item.id === region.id);
   if (existing >= 0) state.myWorld.regions.splice(existing, 1);
-  else if (state.myWorld.regions.length < 20) state.myWorld.regions.push({ id: region.id, name: region.name, country: region.country, lat: region.lat, lon: region.lon });
+  else if (state.myWorld.regions.length < 20) state.myWorld.regions.push({ id: region.id, name: region.name, country: region.country,uf:region.uf||'',admin1:region.admin1||'',admin2:region.admin2||'',kind:region.kind||'region',lat:region.lat,lon:region.lon });
   saveMyWorld(); renderMyWorld(); updateEventFavoriteButton(); if (state.myWorldActive) renderAll();
 }
-function myWorldResultLabel(region) { return `${region.name} · ${region.country}`; }
+function myWorldResultLabel(region) { return discoveryPlaceName(region); }
 function renderMyWorldSearchResults(regions = null) {
   const container = $('#my-world-results'); if (!container) return;
   if (regions == null) { container.innerHTML = `<p class="muted">${esc(t('myWorld.searchStart'))}</p>`; return; }
   if (!regions.length) { container.innerHTML = `<p class="muted">${esc(t('myWorld.noResults'))}</p>`; return; }
-  container.innerHTML = regions.map(region => `<div class="my-world-region-row"><span><strong>${esc(region.name)}</strong><small>${esc(region.country)}</small></span><button type="button" data-my-world-add="${esc(region.id)}">${esc(isFavoriteRegion(region) ? t('myWorld.remove') : t('myWorld.add'))}</button></div>`).join('');
-  container.querySelectorAll('[data-my-world-add]').forEach(button => button.onclick = () => { const region = state.admin1.find(item => item.id === button.dataset.myWorldAdd); toggleFavoriteRegion(region); searchMyWorldRegions($('#my-world-search').value); });
+  container.innerHTML = regions.map(region => `<div class="my-world-region-row"><span><strong>${esc(region.name)}</strong><small>${esc([region.uf||region.admin1,region.country].filter(Boolean).join(' · '))}</small></span><button type="button" data-my-world-add="${esc(region.id)}">${esc(isFavoriteRegion(region) ? t('myWorld.remove') : t('myWorld.add'))}</button></div>`).join('');
+  container.querySelectorAll('[data-my-world-add]').forEach(button => button.onclick = () => { const region=regions.find(item=>item.id===button.dataset.myWorldAdd);toggleFavoriteRegion(region);renderMyWorldSearchResults(regions); });
 }
 function renderMyWorld() {
   const favorites = $('#my-world-favorites'), categoryBox = $('#my-world-categories'); if (!favorites || !categoryBox) return;
-  favorites.innerHTML = `<h4>${esc(t('myWorld.favoritesTitle'))}</h4>${state.myWorld.regions.length ? state.myWorld.regions.map(region => `<div class="my-world-region-row saved"><span><strong>${esc(region.name)}</strong><small>${esc(region.country)}</small></span><span class="my-world-region-actions"><button type="button" data-my-world-focus="${esc(region.id)}">${esc(t('myWorld.focus'))}</button><button type="button" data-my-world-remove="${esc(region.id)}">${esc(t('myWorld.remove'))}</button></span></div>`).join('') : `<p class="muted">${esc(t('myWorld.favoritesEmpty'))}</p>`}`;
-  favorites.querySelectorAll('[data-my-world-focus]').forEach(button => button.onclick = () => { const region = state.myWorld.regions.find(item => item.id === button.dataset.myWorldFocus); if (!region) return; $('#my-world-dialog').close(); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon,region.name); loadNews(region.name, region.lat, region.lon, region.country); });
+  favorites.innerHTML = `<h4>${esc(t('myWorld.favoritesTitle'))}</h4>${state.myWorld.regions.length ? state.myWorld.regions.map(region => `<div class="my-world-region-row saved"><span><strong>${esc(region.name)}</strong><small>${esc([region.uf||region.admin1,region.country].filter(Boolean).join(' · '))}</small></span><span class="my-world-region-actions"><button type="button" data-my-world-focus="${esc(region.id)}">${esc(t('myWorld.focus'))}</button><button type="button" data-my-world-remove="${esc(region.id)}">${esc(t('myWorld.remove'))}</button></span></div>`).join('') : `<p class="muted">${esc(t('myWorld.favoritesEmpty'))}</p>`}`;
+  favorites.querySelectorAll('[data-my-world-focus]').forEach(button => button.onclick = () => { const region = state.myWorld.regions.find(item => item.id === button.dataset.myWorldFocus); if (!region) return; $('#my-world-dialog').close(); focusCoordinate(region.lat, region.lon, 1.35); chooseHomePlace({...region,kind:region.kind||'region'},{focus:false}); });
   favorites.querySelectorAll('[data-my-world-remove]').forEach(button => button.onclick = () => toggleFavoriteRegion(state.myWorld.regions.find(item => item.id === button.dataset.myWorldRemove)));
   categoryBox.innerHTML = myWorldCategoryIds.map(id => { const key = categories.find(([category]) => category === id)?.[2] || 'cat.other'; return `<label><input type="checkbox" value="${id}" ${state.myWorld.categories.includes(id) ? 'checked' : ''}><span>${symbolMarkup(id, '#60e6da')} ${esc(t(key))}</span></label>`; }).join('');
   categoryBox.querySelectorAll('input').forEach(input => input.onchange = () => { state.myWorld.categories = [...categoryBox.querySelectorAll('input:checked')].map(item => item.value); saveMyWorld(); renderMyWorldSummary(); if (state.myWorldActive) renderAll(); });
@@ -484,13 +506,16 @@ function updateMyWorldButton() {
   button.dataset.count = count ? String(count) : '';
   button.setAttribute('aria-pressed', String(state.myWorldActive));
 }
-async function searchMyWorldRegions(rawQuery) {
-  const query = normalizedText(rawQuery).trim();
-  if (query.length < 2) { renderMyWorldSearchResults(null); return; }
-  $('#my-world-results').innerHTML = `<p class="muted">${esc(t('myWorld.searching'))}</p>`;
-  await loadAdmin1({ silent: true });
-  const results = state.admin1.map(region => { const name = normalizedText(region.name), country = normalizedText(region.country); const score = name.startsWith(query) ? 0 : country.startsWith(query) ? 1 : name.includes(query) ? 2 : country.includes(query) ? 3 : 9; return { region, score }; }).filter(item => item.score < 9).sort((a, b) => a.score - b.score || a.region.name.localeCompare(b.region.name, window.i18n.locale())).slice(0, 12).map(item => item.region);
-  renderMyWorldSearchResults(results);
+let myWorldSearchSerial=0;
+async function searchMyWorldRegions(rawQuery,remote=false) {
+ const query=String(rawQuery||'').trim(),serial=++myWorldSearchSerial;
+ if(query.length<2){renderMyWorldSearchResults(null);return;}
+ $('#my-world-results').innerHTML='<p class="muted">'+esc(t('sources.loading'))+'</p>';
+ const places=await discoveryPlaces();if(serial!==myWorldSearchSerial)return;
+ const results=remote?await searchLocalPlaces(query,places,12):SmnmDiscovery.rankPlaces(places,query,brazilStateCodes,12);
+ if(serial!==myWorldSearchSerial)return;
+ renderMyWorldSearchResults(results);
+ if(results.remoteUnavailable)$('#my-world-results').append(discoveryText('p',t('gates.placeLimited'),'muted'));
 }
 function openMyWorld() {
   renderMyWorld(); renderMyWorldSearchResults(null); $('#my-world-search').value = '';
@@ -643,7 +668,19 @@ function positionGlobeMarkers(){
 
 function currentTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
 function mapTileUrl() { return `https://{s}.basemaps.cartocdn.com/${currentTheme() === 'light' ? 'light_all' : 'dark_all'}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_BASEMAP_KEY)}`; }
-function applyMapTheme() { if (!map) return; if (baseMapLayer) baseMapLayer.remove(); baseMapLayer = L.tileLayer(state.lightMap?mapTileUrl().replace('{r}',''):mapTileUrl(), { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>', subdomains: 'abcd', maxZoom: 18, keepBuffer:state.lightMap?1:2,updateWhenIdle:state.lightMap||L.Browser.mobile }).addTo(map); baseMapLayer.bringToBack(); }
+function applyMapTheme() {
+ if(!map)return;
+ if(baseMapLayer)baseMapLayer.remove();
+ const notice=$('#map-tile-notice'), retry=$('#map-tile-retry'),message=$('#map-tile-status');
+ let ok=0,fail=0;
+ const layer=L.tileLayer(state.lightMap?mapTileUrl().replace('{r}',''):mapTileUrl(),{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',subdomains:'abcd',maxZoom:18,keepBuffer:state.lightMap?1:2,updateWhenIdle:state.lightMap||L.Browser.mobile});
+ baseMapLayer=layer;notice.hidden=true;message.textContent='';
+ layer.on('loading',()=>{ok=fail=0;notice.hidden=true;message.textContent=''});
+ layer.on('tileload',()=>ok++);layer.on('tileerror',()=>fail++);
+ layer.on('load',()=>{if(baseMapLayer!==layer)return;notice.hidden=!fail||state.view!=='map';message.textContent=t(ok?'gates.mapPartial':'gates.mapUnavailable');});
+ retry.onclick=()=>{notice.hidden=true;layer.redraw();map.invalidateSize({animate:false});};
+ layer.addTo(map);layer.bringToBack();
+}
 function setTheme(theme, persist = true) {
   const next = theme === 'light' ? 'light' : 'dark'; document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next;
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = next === 'light' ? '#eaf1f0' : '#05090d';
@@ -1095,7 +1132,7 @@ function regionSearchName(name) { return String(name || '').replace(/^(?:de|da|d
 function recentNews() {
   const now = Date.now();
   const language = selectedNewsLanguage();
-  return state.news.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now + 15 * 60000 && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
+  return state.news.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
 }
 const brazilStateCodes = {acre:'AC',alagoas:'AL',amapa:'AP',amazonas:'AM',bahia:'BA',ceara:'CE',federal:'DF','distrito federal':'DF','espirito santo':'ES',goias:'GO',maranhao:'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG',para:'PA',paraiba:'PB',parana:'PR',pernambuco:'PE',piaui:'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS',rondonia:'RO',roraima:'RR','santa catarina':'SC','sao paulo':'SP',sergipe:'SE',tocantins:'TO'};
 function brazilRegionCode(region) { return /^(brazil|brasil)$/i.test(region.country) ? brazilStateCodes[normalizedText(region.name)] : null; }
@@ -1103,7 +1140,7 @@ function recentBrazilNews(code) {
   const now = Date.now();
   return (state.snapshot?.brazilNews || []).filter(article => {
     const time = Date.parse(article.seendate);
-    return article.brState === code && Number.isFinite(time) && time <= now + 15*60000 && now-time <= NEWS_MAX_AGE;
+    return article.brState === code && Number.isFinite(time) && time <= now && now-time <= NEWS_MAX_AGE;
   }).sort((a,b)=>Number(b.brSignificant)-Number(a.brSignificant)||Date.parse(b.seendate)-Date.parse(a.seendate)).slice(0,5);
 }
 // Normalize the 4,500+ region names once per administrative dataset.
@@ -1127,9 +1164,9 @@ function rebuildNewsRegions() {
   if (!state.admin1.length) { state.newsRegions = []; return []; }
   const articles = recentNews().map(article => ({ article, text: newsComparable(article.title) }));
   const {entries}=regionIndex();
-  state.newsRegions = entries.flatMap(({region,key,ambiguous,country,brCode}) => {
+  state.newsRegions = entries.flatMap(({region,key,ambiguous,country,brCode,aliases}) => {
     if(key.length<3)return [];
-    const matches=brCode?recentBrazilNews(brCode):articles.filter(row=>row.text.includes(' '+key+' ')&&(!ambiguous||(country.length>=3&&row.text.includes(' '+country+' ')))).slice(0,5).map(row=>row.article);
+    const matches=brCode?recentBrazilNews(brCode):articles.filter(row=>row.text.includes(' '+key+' ')&&aliases.some(alias=>row.text.includes(alias))).slice(0,5).map(row=>row.article);
     if (!matches.length) return [];
     const displayName = brCode === 'DF' ? 'Distrito Federal' : region.name;
     return [{ ...region, name: displayName, articles: matches, headline: matches[0], title: matches[0].title, metric: t('region.newsMetric'), location: `${displayName} · ${region.country}` }];
@@ -1140,7 +1177,7 @@ function rebuildNewsRegions() {
   if (state.showRegions) $('#region-status').textContent = t('layer.regionsCount', { count: state.newsRegions.length });
   return state.newsRegions;
 }
-function selectRegion(region) { state.selectedRegion = region; const name = regionName(region), country = regionCountry(region); state.newsQuery = { term: name, lat: region.lat, lon: region.lon, country }; $('#region-input').value = `${name}, ${country}`; $('#region-status').textContent = t('layer.regionSelected', { name: name.toUpperCase() }); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon,region.name); if (region.articles?.length) renderNews(region.articles, name); else loadNews(name, region.lat, region.lon, country); setCameraLink(region.municipal?{lat:region.lat,lon:region.lon,approx:true}:null); renderGlobeData(); }
+function selectRegion(region) { if(homeSelected()){state.selectedRegion=region;focusCoordinate(region.lat,region.lon,1.35);loadWeather(region.lat,region.lon,regionName(region));return;} state.selectedRegion = region; const name = regionName(region), country = regionCountry(region); state.newsQuery = { term: name, lat: region.lat, lon: region.lon, country }; $('#region-input').value = `${name}, ${country}`; $('#region-status').textContent = t('layer.regionSelected', { name: name.toUpperCase() }); focusCoordinate(region.lat, region.lon, 1.35); loadWeather(region.lat, region.lon,region.name); if (region.articles?.length) renderNews(region.articles, name); else loadNews(name, region.lat, region.lon, country); setCameraLink(region.municipal?{lat:region.lat,lon:region.lon,approx:true}:null); renderGlobeData(); }
 
 const conflictCountryAliases = {
   Ukraine: ['Ucrânia', 'Ucrania'], Russia: ['Rússia', 'Rusia'], Syria: ['Síria', 'Siria'], Lebanon: ['Líbano', 'Libano'],
@@ -1153,7 +1190,7 @@ const conflictCountryAliases = {
 };
 function recentConflictNews() {
   const now = Date.now(), language = selectedNewsLanguage();
-  return state.conflictNews.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now + 15 * 60000 && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
+  return state.conflictNews.filter(article => { const time = new Date(article.seendate).getTime(); return article.language === language && Number.isFinite(time) && time <= now && now - time <= NEWS_MAX_AGE; }).sort((a, b) => new Date(b.seendate) - new Date(a.seendate));
 }
 function countryNames(country) { return [country, ...(conflictCountryAliases[country] || [])]; }
 function countryCentres() {
@@ -1167,7 +1204,7 @@ function rebuildConflictRegions() {
   const groups = new Map();
   for (const article of recentConflictNews()) {
     const text = newsComparable(article.title);
-    let match=specific.find(entry=>text.includes(entry.phrase)&&(entry.unique||entry.aliases.some(alias=>text.includes(alias))))?.region;
+    let match=specific.find(entry=>text.includes(entry.phrase)&&entry.aliases.some(alias=>text.includes(alias)))?.region;
     let key, point;
     if (match) {
       key = `admin1:${match.id}`;
@@ -1364,7 +1401,20 @@ function clusterGlobeEvents(points) {
   });
 }
 
+function syncLayerStatus(){
+ const checked=id=>state.sources.has(id);
+ const pending=(pt,en,es)=>mapLabel(pt,en,es);
+ $('#air-status').textContent=!state.showAir?t('status.airOff'):state.airQuality.length?t('layer.airPoints',{count:state.airQuality.length}):checked('snapshot')?t('layer.airUnavailable'):t('gates.airLoading');
+ $('#iss-status').textContent=!state.showIss?t('gates.issOff'):state.iss?`ISS: ${state.iss.lat.toFixed(2)}°, ${state.iss.lon.toFixed(2)}° · ${Math.round(state.iss.altitude)} KM · ${fmtTime(state.iss.timestamp)}${(!state.sources.get('iss')?.ok||Date.now()-Date.parse(state.iss.timestamp)>60000)?' · '+t('sources.stale'):''}`:checked('iss')?t('iss.unavailable'):t('status.issWaiting');
+ $('#aurora-status').textContent=!state.showAurora?t('status.auroraOff'):!checked('ovation')?pending('AURORA: CONSULTANDO','AURORA: LOADING','AURORA: CONSULTANDO'):state.sources.get('ovation').ok?t('layer.auroraCells',{count:state.aurora.length}):pending('AURORA: FONTE INDISPONÍVEL','AURORA: SOURCE UNAVAILABLE','AURORA: FUENTE NO DISPONIBLE');
+ if(state.showRegions&&!state.admin1.length)$('#region-status').textContent=checked('natural-earth')?t('layer.regionsUnavailable'):t('layer.regionsLoading');
+ else if(!state.showRegions)$('#region-status').textContent=t('status.regionsOff');
+ if(state.showConflicts&&!state.admin1.length)$('#conflict-status').textContent=checked('natural-earth')?pending('CONFLITOS: BASE REGIONAL INDISPONÍVEL','CONFLICTS: REGIONAL INDEX UNAVAILABLE','CONFLICTOS: ÍNDICE REGIONAL NO DISPONIBLE'):t('layer.conflictsLoading');
+ else if(!state.showConflicts)$('#conflict-status').textContent=t('status.conflictsOff');
+ if(temperatureVisible()&&!state.temperatureGrid&&!oceanMode()&&!checked('snapshot'))$('#temperature-status').textContent=t('layer.tempLoading');
+}
 function renderGlobeData() {
+  syncLayerStatus();
   if (globe && state.view==='globe') {
   const events=state.temperatureOnly?[]:filteredEvents();
   const eventPoints = events.map(event => { const selected = state.selected === event.id; return { ...event, title: displayEventTitle(event), eventId: event.id, kind: 'event', selected, color: selected ? '#c7ff4a' : severityColors[event.severity] }; });
@@ -1398,7 +1448,7 @@ function renderCoordinate(lat, lon) { $('#coordinate-readout').textContent = `LA
 let airSelectedCoordinate = null;
 function renderLocalAir(lat, lon) {
   if(Number.isFinite(lat)&&Number.isFinite(lon))airSelectedCoordinate={lat,lon};
-  const card=$('#local-air-card');card.hidden=!state.showAir||state.temperatureOnly||!airSelectedCoordinate;
+  const card=$('#local-air-card');card.hidden=citizenMode()||!state.showAir||state.temperatureOnly||!airSelectedCoordinate;
   if(card.hidden)return;
   const p=airSelectedCoordinate;
   let nearest=null;
@@ -1409,18 +1459,18 @@ function renderLocalAir(lat, lon) {
   }
   card.textContent=nearest&&citizenMode()?t('mode.air',{level:t(SmnmExperience.aqiKey(nearest.row.aqi)||'layer.airUnavailable'),aqi:Math.round(nearest.row.aqi),distance:Math.round(nearest.distance)}):nearest?t('media.localAir',{aqi:Math.round(nearest.row.aqi),pm:nearest.row.pm25==null?'—':Number(nearest.row.pm25).toFixed(1),distance:Math.round(nearest.distance),time:nearest.row.time||nearest.row.timestamp||'—'}):t('layer.airUnavailable');
 }
-async function loadWeather(lat, lon, name) {
+async function loadWeather(lat, lon, name,home=false) {
   if(!SmnmIntegrity.coord({lat,lon}))return;
   selectThermalPoint(lat,lon);
   // Keep the existing nearby snapshot AQI indicator distinct from local model estimates.
   renderLocalAir(lat,lon);
-  const ok=await SmnmWeather.load(lat,lon,name);
+  const ok=await SmnmWeather.load(lat,lon,name,{home});
   if(ok!==null)source('weather','OPEN-METEO',ok,ok?1:0);
 }
 
 let currentNews = [];
 function openNewsPreview(article) { window.smnmCard?.(article, false); const url = safeUrl(article.url); if (url === '#') return; stopExperienceSpeech();showRegionalArticles(article); $('#news-preview-title').textContent = article.title; $('#news-preview-context').hidden = !article.brState; $('#news-preview-context').textContent = article.brState ? t('news.brContext', { state: article.brState, category: ({hazmat:t('news.br.hazmat'),health:t('news.br.health'),natural:t('news.br.natural'),fire:t('news.br.fire'),accident:t('news.br.accident'),security:t('news.br.security')}[article.brCategory] || '—') }) : ''; $('#news-preview-meta').textContent = `${article.domain || t('news.source')} · ${article.seendate ? fmtTime(article.seendate,true) : t('news.noTime')}${article.brState ? ' · PT-BR' : ''}`; $('#news-preview-link').href = url; renderNewsMedia(article); setCameraLink(cameraArticleLocation(article)); if (!$('#news-dialog').open) $('#news-dialog').showModal(); }
-function renderNews(articles, label) { currentNews = articles.filter(article => article.brState || article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const note = `<p class="muted">${esc(t(currentNews.some(article => article.brState) ? 'news.brCoverage' : 'news.coverage'))}</p>`; list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
+function renderNews(articles, label) { currentNews = articles.filter(article => article.brState || article.language === selectedNewsLanguage()).slice(0, 6); const list = $('#news-list'); const snap=state.sources.get('snapshot');const coverage=snap&&(!snap.ok||sourceFreshness(snap).stale)?t('gates.newsLimited'):!snap?t('sources.loading'):'';const note = `<p class="muted">${esc(t(currentNews.some(article => article.brState) ? 'news.brCoverage' : 'news.coverage'))}</p>`+(coverage?`<p class="muted">${esc(coverage)}</p>`:''); list.innerHTML = note + (currentNews.length ? currentNews.map((article, index) => `<button class="news-item news-preview-button" type="button" data-news-index="${index}"><strong>${esc(article.title)}</strong><small>${esc(article.domain || t('news.source'))} · ${esc(article.seendate ? fmtTime(article.seendate, true) : t('news.noTime'))}</small></button>`).join('') : `<p class="muted">${esc(t('news.none', { term: label }))}</p>`); list.querySelectorAll('[data-news-index]').forEach(button => button.onclick = () => openNewsPreview(currentNews[Number(button.dataset.newsIndex)])); }
 function normalizedText(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 async function loadNews(term, lat = null, lon = null, country = '') {
   const list = $('#news-list'); const clean = String(term || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100); const cleanCountry = String(country || '').replace(/[<>\[\]{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (!clean) return;
@@ -1500,7 +1550,7 @@ async function switchView(nextView, silent = false) {
   state.view = nextView;
   syncMapTools();
   syncGlobeActivity();
-  $('#globe').hidden = state.view === 'map'; $('#map').hidden = state.view === 'globe';
+  $('#globe').hidden = state.view === 'map'; $('#map').hidden = state.view === 'globe';if(state.view==='globe')$('#map-tile-notice').hidden=true;else if($('#map-tile-status').textContent)$('#map-tile-notice').hidden=false;
   $('#view-button').textContent = state.view === 'globe' ? t('stage.map2d') : t('stage.globe3d');
   renderGlobeData();
   if (state.view === 'map') setTimeout(() => { map.invalidateSize(); updateTemperaturePresentation();scheduleMapOverlays(); }, 50);
@@ -1522,7 +1572,7 @@ function bind() {
   syncThermalControls();
   $('#aurora-toggle').onchange = event => setEnvironment('aurora', event.target.checked);
   $('#air-toggle').onchange = event => setEnvironment('air', event.target.checked);
-  const toggleRegions = async active => { state.showRegions = active; $('#regions-toggle').checked = active; $('#regions-button').textContent = active ? t('stage.regionsActive') : t('stage.regions'); $('#regions-button').setAttribute('aria-pressed', String(active)); if (active) await loadAdmin1(); else $('#region-status').textContent = t('status.regionsOff'); renderGlobeData(); };
+  const toggleRegions = async active => { state.showRegions = active; $('#regions-toggle').checked = active; $('#regions-button').textContent = active ? t('stage.regionsActive') : t('stage.regions'); $('#regions-button').setAttribute('aria-pressed', String(active)); if (active){await loadAdmin1();if(state.showRegions&&state.admin1.length)$('#region-status').textContent=t('layer.regionsCount',{count:state.newsRegions.length});} else $('#region-status').textContent = t('status.regionsOff'); renderGlobeData(); };
   $('#regions-toggle').onchange = event => toggleRegions(event.target.checked);
   $('#regions-button').onclick = () => toggleRegions(true);
   const toggleConflicts = async active => { state.showConflicts = active; $('#conflicts-toggle').checked = active; if (active) { $('#conflict-status').textContent = t('layer.conflictsLoading'); await loadAdmin1({ silent: true }); rebuildConflictRegions(); } else { state.selectedConflict = null; $('#conflict-status').textContent = t('status.conflictsOff'); if ($('#conflict-dialog').open) $('#conflict-dialog').close(); } renderGlobeData(); };
@@ -1532,19 +1582,19 @@ function bind() {
   $('#view-button').onclick = () => switchView(state.view === 'globe' ? 'map' : 'globe');
   $('#refresh-button').onclick = async () => { await loadSnapshot(); await Promise.allSettled([loadWorld(), loadIss(), loadSpace()]); if (temperatureVisible()) loadTemperature(); };
   $('#locate-button').onclick = () => openDiscovery('near');
-  $('#intel-form').onsubmit = event => { event.preventDefault(); loadNews($('#region-input').value); };
+  $('#intel-form').onsubmit = event => {event.preventDefault();const value=$('#region-input').value.trim();if(!value)return;openDiscovery('search');discovery('query').value=value;discoverySearch();};
   $('#notification-button').onclick = enableNotifications;
   $('#my-world-button').onclick = openMyWorld; $('#my-world-close').onclick = () => $('#my-world-dialog').close();
-  $('#my-world-search-form').onsubmit = event => { event.preventDefault(); searchMyWorldRegions($('#my-world-search').value); };
-  let myWorldSearchTimer; $('#my-world-search').oninput = event => { clearTimeout(myWorldSearchTimer); myWorldSearchTimer = setTimeout(() => searchMyWorldRegions(event.target.value), 180); };
+  let myWorldSearchTimer;$('#my-world-search-form').onsubmit = event => {event.preventDefault();clearTimeout(myWorldSearchTimer);searchMyWorldRegions($('#my-world-search').value,true);};
+  $('#my-world-search').oninput = event => { clearTimeout(myWorldSearchTimer); myWorldSearchTimer = setTimeout(() => searchMyWorldRegions(event.target.value), 180); };
   $('#my-world-apply').onclick = () => { state.myWorldActive = !state.myWorldActive; state.selected = null; renderAll(); renderMyWorld(); };
   $('#my-world-view').onchange = async event => { const requested = event.target.value === 'globe' ? 'globe' : 'map'; if (await switchView(requested)) { state.myWorld.preferredView = requested; saveMyWorld(); } else event.target.value = state.myWorld.preferredView; };
   $('#event-favorite-button').onclick = () => toggleFavoriteRegion(state.detailRegion);
   $('#about-button').onclick = () => $('#about-dialog').showModal(); $('#about-close').onclick = () => $('#about-dialog').close(); $('#news-close').onclick = () => $('#news-dialog').close(); $('#event-close').onclick = () => $('#event-dialog').close(); $('#conflict-close').onclick = () => $('#conflict-dialog').close(); $('#event-share-button').onclick = shareSelectedEvent;
   $('#language-select').onchange = event => window.i18n.set(event.target.value);
-  window.addEventListener('languagechange', () => { state.admin1.forEach(region => { region.location = t('region.click', { country: region.country }); region.metric = t('region.metric'); }); rebuildNewsRegions(); rebuildConflictRegions(); if ($('#conflict-dialog').open) $('#conflict-dialog').close(); state.selectedConflict = null; if (state.selectedRegion) { const updatedRegion = state.newsRegions.find(region => region.id === state.selectedRegion.id); if (updatedRegion) { state.selectedRegion = updatedRegion; renderNews(updatedRegion.articles || [], regionName(updatedRegion)); } else renderNews([], regionName(state.selectedRegion)); } else if (state.newsQuery) loadNews(state.newsQuery.term, state.newsQuery.lat, state.newsQuery.lon, state.newsQuery.country); refreshLanguageUI(); loadWorld(); const selected = state.events.find(item => item.id === state.selected); if (selected && $('#event-dialog').open) openEventDetail(selected); });
+  window.addEventListener('languagechange', () => { state.admin1.forEach(region => { region.location = t('region.click', { country: region.country }); region.metric = t('region.metric'); }); rebuildNewsRegions(); rebuildConflictRegions(); if ($('#conflict-dialog').open) $('#conflict-dialog').close(); state.selectedConflict = null; if(discoveryReference?.manual)renderHomeNews();else if (state.selectedRegion) { const updatedRegion = state.newsRegions.find(region => region.id === state.selectedRegion.id); if (updatedRegion) { state.selectedRegion = updatedRegion; renderNews(updatedRegion.articles || [], regionName(updatedRegion)); } else renderNews([], regionName(state.selectedRegion)); } else if (discoveryReference?.manual)renderHomeNews();else if (state.newsQuery) loadNews(state.newsQuery.term, state.newsQuery.lat, state.newsQuery.lon, state.newsQuery.country); refreshLanguageUI(); loadWorld(); const selected = state.events.find(item => item.id === state.selected); if (selected && $('#event-dialog').open) openEventDetail(selected); });
 }
 function clock() { const now = new Date(); $('#utc-clock').textContent = now.toLocaleString(window.i18n.locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC' }).toUpperCase() + ' UTC'; if (state.updatedAt) $('#sync-age').textContent = t('system.sync', { time: timeAgo(state.updatedAt) }); }
 async function refreshSnapshot() { await loadSnapshot(); await loadWorld(); if (state.showAir || state.showAurora || temperatureVisible()) renderGlobeData(); }
-async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); initVisuals(); toggleSatellite(state.showSatellite); const bulletinReady=loadSnapshot(); if (state.showConflicts) void loadAdmin1({silent:true}).then(()=>state.view==='map'?scheduleMapOverlays():renderGlobeData()); if (state.myWorld.preferredView === 'globe') switchView('globe', true); await Promise.allSettled([loadWorld(bulletinReady), loadIss(), bulletinReady.then(loadSpace)]); const sharedEvent = new URL(location.href).searchParams.get('event'); if (sharedEvent) selectEvent(sharedEvent); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight && state.view==="globe" && !document.hidden) renderGlobeData(); }, 60000); }
+async function start() { bind(); initExperience(); initDiscovery(); setTheme(currentTheme(), false); updateMyWorldButton(); try { if ('Notification' in window && Notification.permission === 'granted' && localStorage.getItem('browser-alerts-enabled') === 'true') { state.notificationsReady = true; $('#notification-button').textContent = t('notifications.active'); } } catch { /* armazenamento pode estar desativado */ } clock(); setInterval(clock, 1000); initVisuals(); restoreHomePlace(); toggleSatellite(state.showSatellite); const bulletinReady=loadSnapshot(); if (state.showConflicts) void loadAdmin1({silent:true}).then(()=>state.view==='map'?scheduleMapOverlays():renderGlobeData()); if (state.myWorld.preferredView === 'globe') switchView('globe', true); const worldReady=loadWorld(bulletinReady);void loadIss();void bulletinReady.then(loadSpace);await worldReady;openSharedEvent(); setInterval(loadWorld, refresh.world); setInterval(refreshSnapshot, refresh.snapshot); setInterval(()=>{if(!document.hidden && (!state.lightMap||state.showIss||$('#iss-dialog').open))loadIss()}, refresh.iss); setInterval(loadSpace, refresh.space); setInterval(() => { if (temperatureVisible()) loadTemperature(); }, refresh.temperature); setInterval(() => { renderSources(); if (state.showDaylight && state.view==="globe" && !document.hidden) renderGlobeData(); }, 60000); }
 start();

@@ -22,3 +22,36 @@ test('timeline merges articles by URL and respects language and timestamps',()=>
  assert.deepEqual(D.edition(data,'en','timeline',now).rows.map(r=>r.item.title),['Report','Flood']);
  assert.equal(D.edition({...data,events:[]},'en','day',now+86400000).rows.length,0);
 });
+
+test('real municipal and administrative indexes: exact capital, qualified UF, homonyms and deduplicated labels',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const a=JSON.parse(await readFile(new URL('../data/admin1.json',import.meta.url),'utf8'));
+ const b=JSON.parse(await readFile(new URL('../data/br-municipios.json',import.meta.url),'utf8'));
+ const states={'sao paulo':'SP','rio de janeiro':'RJ','tocantins':'TO','parana':'PR'};
+ const data=[...b.map(D.municipality),...a.regions.map(([name,i,lat,lon],id)=>({name,country:a.countries[i],lat,lon,kind:'region',id:'region-'+id}))];
+ for(const q of ['São Paulo','Sao Paulo','são paulo','São Paulo SP']){const r=D.rankPlaces(data,q,states);assert.equal(r[0].name,'São Paulo');assert.equal(r[0].uf,'SP');assert.equal(r[0].kind,'municipality');}
+ for(const q of ['Rio de Janeiro','rio de janeiro','Rio de Janeiro RJ'])assert.equal(D.rankPlaces(data,q,states)[0].uf,'RJ');
+ assert.deepEqual(D.rankPlaces(data,'Palmas',states).filter(x=>x.name==='Palmas').map(x=>x.uf),['TO','PR']);
+ for(const q of ['Palmas TO','Palmas, TO','Palmas Tocantins'])assert.deepEqual(D.rankPlaces(data,q,states).map(x=>x.uf),['TO']);
+ assert.equal(D.rankPlaces(data,'Abadia de Goiás',states)[0].name,'Abadia de Goiás');assert.equal(D.rankPlaces(data,'SP',states)[0].name,'São Paulo');assert.equal(D.rankPlaces(data,'RJ',states)[0].name,'Rio de Janeiro');
+ assert.equal(D.rankPlaces(data,'zzxyqnonexistent',states).length,0);
+ assert.ok(D.rankPlaces(data,'Palmaas',states).some(x=>x.name==='Palmas'));
+ const p=D.savedPlace(D.rankPlaces(data,'Palmas TO',states)[0]);assert.equal(p.manual,true);assert.equal(p.uf,'TO');
+ assert.equal(D.savedPlace({lat:0,lon:0,name:'GPS',country:'Brazil'}),null);
+ assert.equal(D.savedPlace({...p,lat:200}),null);
+});
+
+test('international homonyms stay distinct while same place duplicates are removed (QA fixtures)',()=>{
+ const city=(name,country,countryCode,admin1,admin2,lat,lon)=>({kind:'city',name,country,countryCode,admin1,admin2,lat,lon});
+ const london=city('London','United Kingdom','GB','England','Greater London',51.5074,-.1278);
+ const canada=city('London','Canada','CA','Ontario','Middlesex',42.9849,-81.2453);
+ const coimbra=city('Coimbra','Portugal','PT','Coimbra','Coimbra',40.2056,-8.4195);
+ const br=D.municipality([1,'Coimbra','MG',-20.85,-42.8]);
+ const sameNameOtherDistrict=city('Coimbra','Portugal','PT','Coimbra','Another QA district',40.6,-8.4);
+ const data=[london,{...london},canada,coimbra,{...coimbra},br,sameNameOtherDistrict];
+ assert.equal(D.rankPlaces(data,'London').length,2);
+ assert.equal(D.rankPlaces(data,'London UK')[0].countryCode,'GB');
+ assert.equal(D.rankPlaces(data,'London CA')[0].countryCode,'CA');
+ assert.equal(D.rankPlaces(data,'Coimbra').length,3);
+ assert.ok(D.rankPlaces(data,'Coimbra').some(x=>x.country==='Brazil'));
+});
