@@ -1,6 +1,21 @@
 (function () {
   const translations = {
     'pt-BR': {
+    'sources.eonetChecked':'Consulta ao catálogo {time}',
+    'sources.eonetLatest':'Registro mais recente {time}',
+    'sources.eonetOld':'Registro mais recente {time} · sem registro cartografável novo nas últimas 24 h',
+    'sources.eonetEmpty':'Nenhum evento cartografável no retorno',
+    'eventDetail.linkLabel':'Link público desta ocorrência:',
+    'eventDetail.copyLink':'COPIAR LINK',
+    'eventDetail.linkCopied':'LINK COPIADO.',
+    'eventDetail.shareSent':'Compartilhamento concluído.',
+    'eventDetail.copyManual':'Não foi possível copiar automaticamente. Selecione o link exibido e copie manualmente.',
+    'gates.qaExit':'Teste sem Analytics · Sair',
+    'gates.airInAdvanced':'Detalhes de qualidade do ar no modo avançado.',
+    'gates.localAirModel':'Modelo para {point} ({coords}), não é medição de estação',
+    'media.airGridUnavailable':'Grade global de 15° · CAMS/Open-Meteo: referência recente indisponível. Não substitui a estimativa para a localidade.',
+    'media.airGridFar':'Grade global de 15° · CAMS/Open-Meteo: ponto de referência mais próximo a {distance} km (acima de 100 km). O valor não é apresentado como qualidade do ar da localidade.',
+    'media.airGridReference':'Referência da grade global de 15° · CAMS/Open-Meteo: AQI (EUA) {aqi} · PM2.5 {pm} µg/m³ · {coords}, a {distance} km · {time}. Não é medição local nem substitui o modelo para sua localidade.',
       "gates.loading": "Consultando ocorrências…", "gates.partial": "Dados parciais · algumas fontes não responderam", "gates.unavailable": "Fontes de ocorrências indisponíveis", "gates.empty": "Nenhuma ocorrência neste filtro · fontes consultadas", "gates.loaded": "Dados recebidos · veja a origem e o horário", "gates.partialEmpty": "Sem registros disponíveis com a cobertura parcial; não significa ausência de risco.", "gates.mapPartial": "Cartografia parcial · alguns mosaicos indisponíveis", "gates.mapUnavailable": "Cartografia base indisponível; os marcadores continuam independentes.", "gates.mapRetry": "Tentar mapa novamente", "gates.invalidEvent": "O identificador da ocorrência é inválido.", "gates.missingEvent": "Ocorrência não encontrada na lista atual. Pode ter expirado ou a fonte estar indisponível; não podemos confirmar.", "gates.originalSource": "Consultar ID na fonte original ↗", "gates.value": "Clima, riscos e céu da sua cidade e do mundo, com fonte e horário.", "gates.homeChoose": "Escolher minha cidade", "gates.homeTitle": "Minha cidade", "gates.airLoading": "AR: CONSULTANDO", "gates.satelliteWaiting": "SATÉLITE: VERIFICANDO", "gates.issOff": "ISS: DESATIVADA NO MAPA", "gates.noHome": "Nenhuma cidade escolhida", "gates.newsLimited": "Coleta jornalística parcial ou indisponível; ausência de manchetes não significa ausência de acontecimentos.", "gates.thermalHidden": "Ocorrências ocultas pela visualização só temperatura.", "gates.homeDetails": "Ver clima e riscos", "gates.temporaryContext": "Consulta temporária de outro ponto; sua cidade continua salva.", "gates.returnHome": "Voltar ao clima da minha cidade", "gates.placeLimited": "Busca externa indisponível; mostrando somente referências locais disponíveis.",
       'meta.description': 'Monitor público de acontecimentos, clima, atividade sísmica, auroras e condições globais em tempo quase real.',
       'system.online': 'SISTEMA ONLINE', 'system.partial': 'DADOS PARCIAIS', 'system.offline': 'SEM FONTES', 'system.responding': 'FONTES RESPONDENDO', 'system.syncing': 'SINCRONIZANDO', 'system.sync': 'SINCRONIA {time}',
@@ -36,6 +51,21 @@
       'notifications.active': 'ALERTAS LOCAIS ATIVOS', 'notifications.unsupported': 'ALERTAS NÃO SUPORTADOS NESTE NAVEGADOR', 'notifications.denied': 'ALERTAS NÃO AUTORIZADOS', 'alert.webgl': 'O globo 3D exige WebGL. Este navegador continuará no mapa 2D.', 'alert.locationDenied': 'Localização não autorizada pelo navegador.', 'alert.locationUnavailable': 'Geolocalização indisponível.'
     },
     en: {
+    'sources.eonetChecked':'Catalogue checked {time}',
+    'sources.eonetLatest':'Latest record {time}',
+    'sources.eonetOld':'Latest record {time} · no newer mappable record in the last 24 h',
+    'sources.eonetEmpty':'No mappable event in response',
+    'eventDetail.linkLabel':'Public link for this event:',
+    'eventDetail.copyLink':'COPY LINK',
+    'eventDetail.linkCopied':'LINK COPIED.',
+    'eventDetail.shareSent':'Sharing completed.',
+    'eventDetail.copyManual':'Automatic copying unavailable. Select the displayed link and copy it manually.',
+    'gates.qaExit':'Test without Analytics · Exit',
+    'gates.airInAdvanced':'Air quality details in advanced mode.',
+    'gates.localAirModel':'Model for {point} ({coords}), not a station measurement',
+    'media.airGridUnavailable':'Global 15° grid · CAMS/Open-Meteo: no recent reference available. Does not replace the local model.',
+    'media.airGridFar':'Global 15° grid · CAMS/Open-Meteo: nearest reference is {distance} km away (over 100 km). Its value is not shown as local air quality.',
+    'media.airGridReference':'Global 15° grid reference · CAMS/Open-Meteo: US AQI {aqi} · PM2.5 {pm} µg/m³ · {coords}, {distance} km away · {time}. Not a local measurement or substitute for the local model.',
       "gates.loading": "Checking events…", "gates.partial": "Partial data · some sources did not respond", "gates.unavailable": "Event sources unavailable", "gates.empty": "No events in this filter · sources checked", "gates.loaded": "Data received · see source and time", "gates.partialEmpty": "No records available with partial coverage; this does not mean no risk.", "gates.mapPartial": "Partial basemap · some tiles unavailable", "gates.mapUnavailable": "Basemap unavailable; markers remain separate.", "gates.mapRetry": "Retry map", "gates.invalidEvent": "Invalid event identifier.", "gates.missingEvent": "Event not found in the current list. It may have expired or the source may be unavailable; we cannot confirm.", "gates.originalSource": "Look up ID at original source ↗", "gates.value": "Weather, risks and sky for your city and the world, with source and time.", "gates.homeChoose": "Choose my city", "gates.homeTitle": "My city", "gates.airLoading": "AIR: LOADING", "gates.satelliteWaiting": "SATELLITE: CHECKING", "gates.issOff": "ISS: OFF ON MAP", "gates.noHome": "No city selected", "gates.newsLimited": "News coverage is partial or unavailable; no headlines does not mean no events.", "gates.thermalHidden": "Events hidden in temperature-only view.", "gates.homeDetails": "Weather and risks", "gates.temporaryContext": "Temporary lookup of another point; your city remains saved.", "gates.returnHome": "Return to my city weather", "gates.placeLimited": "External search unavailable; showing available local references only.",
       'meta.description': 'Public monitor of events, weather, seismic activity, auroras and global conditions in near real time.',
       'system.online': 'SYSTEM ONLINE', 'system.partial': 'PARTIAL DATA', 'system.offline': 'NO SOURCES', 'system.responding': 'SOURCES RESPONDING', 'system.syncing': 'SYNCING', 'system.sync': 'SYNC {time}',
@@ -71,6 +101,21 @@
       'notifications.active': 'LOCAL ALERTS ACTIVE', 'notifications.unsupported': 'ALERTS NOT SUPPORTED BY THIS BROWSER', 'notifications.denied': 'ALERTS NOT AUTHORIZED', 'alert.webgl': 'The 3D globe requires WebGL. This browser will remain on the 2D map.', 'alert.locationDenied': 'Location permission was not granted.', 'alert.locationUnavailable': 'Geolocation is unavailable.'
     },
     es: {
+    'sources.eonetChecked':'Catálogo consultado {time}',
+    'sources.eonetLatest':'Registro más reciente {time}',
+    'sources.eonetOld':'Registro más reciente {time} · sin nuevo registro cartografiable en las últimas 24 h',
+    'sources.eonetEmpty':'Ningún evento cartografiable en la respuesta',
+    'eventDetail.linkLabel':'Enlace público de esta ocurrencia:',
+    'eventDetail.copyLink':'COPIAR ENLACE',
+    'eventDetail.linkCopied':'ENLACE COPIADO.',
+    'eventDetail.shareSent':'Compartición completada.',
+    'eventDetail.copyManual':'No fue posible copiar automáticamente. Selecciona el enlace mostrado y cópialo manualmente.',
+    'gates.qaExit':'Prueba sin Analytics · Salir',
+    'gates.airInAdvanced':'Detalles de la calidad del aire en modo avanzado.',
+    'gates.localAirModel':'Modelo para {point} ({coords}), no es una medición de estación',
+    'media.airGridUnavailable':'Cuadrícula global de 15° · CAMS/Open-Meteo: referencia reciente no disponible. No sustituye el modelo local.',
+    'media.airGridFar':'Cuadrícula global de 15° · CAMS/Open-Meteo: referencia más cercana a {distance} km (más de 100 km). Su valor no se presenta como calidad del aire local.',
+    'media.airGridReference':'Referencia de cuadrícula global de 15° · CAMS/Open-Meteo: ICA de EE. UU. {aqi} · PM2.5 {pm} µg/m³ · {coords}, a {distance} km · {time}. No es una medición local ni sustituye el modelo local.',
       "gates.loading": "Consultando eventos…", "gates.partial": "Datos parciales · algunas fuentes no respondieron", "gates.unavailable": "Fuentes de eventos no disponibles", "gates.empty": "Sin eventos en este filtro · fuentes consultadas", "gates.loaded": "Datos recibidos · consulte fuente y hora", "gates.partialEmpty": "No hay registros disponibles con cobertura parcial; no significa ausencia de riesgo.", "gates.mapPartial": "Cartografía parcial · algunas teselas no disponibles", "gates.mapUnavailable": "Mapa base no disponible; los marcadores son independientes.", "gates.mapRetry": "Reintentar mapa", "gates.invalidEvent": "El identificador del evento no es válido.", "gates.missingEvent": "Evento no encontrado en la lista actual. Puede haber caducado o la fuente no estar disponible; no podemos confirmarlo.", "gates.originalSource": "Consultar ID en la fuente original ↗", "gates.value": "Clima, riesgos y cielo de tu ciudad y del mundo, con fuente y hora.", "gates.homeChoose": "Elegir mi ciudad", "gates.homeTitle": "Mi ciudad", "gates.airLoading": "AIRE: CONSULTANDO", "gates.satelliteWaiting": "SATÉLITE: VERIFICANDO", "gates.issOff": "ISS: DESACTIVADA EN MAPA", "gates.noHome": "Ninguna ciudad elegida", "gates.newsLimited": "Cobertura periodística parcial o no disponible; sin titulares no significa sin eventos.", "gates.thermalHidden": "Eventos ocultos por la vista de solo temperatura.", "gates.homeDetails": "Ver clima y riesgos", "gates.temporaryContext": "Consulta temporal de otro punto; tu ciudad sigue guardada.", "gates.returnHome": "Volver al clima de mi ciudad", "gates.placeLimited": "Búsqueda externa no disponible; solo referencias locales disponibles.",
       'meta.description': 'Monitor público de acontecimientos, clima, actividad sísmica, auroras y condiciones globales en tiempo casi real.',
       'system.online': 'SISTEMA EN LÍNEA', 'system.partial': 'DATOS PARCIALES', 'system.offline': 'SIN FUENTES', 'system.responding': 'FUENTES RESPONDIENDO', 'system.syncing': 'SINCRONIZANDO', 'system.sync': 'SINCRONIZACIÓN {time}',
@@ -106,6 +151,10 @@
       'notifications.active': 'ALERTAS LOCALES ACTIVAS', 'notifications.unsupported': 'ALERTAS NO COMPATIBLES CON ESTE NAVEGADOR', 'notifications.denied': 'ALERTAS NO AUTORIZADAS', 'alert.webgl': 'El globo 3D requiere WebGL. Este navegador permanecerá en el mapa 2D.', 'alert.locationDenied': 'No se autorizó el acceso a la ubicación.', 'alert.locationUnavailable': 'La geolocalización no está disponible.'
     }
   };
+
+
+
+
 
   const supported = ['pt-BR', 'en', 'es'];
   let current;

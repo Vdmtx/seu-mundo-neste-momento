@@ -15,3 +15,15 @@ p.click('map-expand');p.get('map-filters').change();p.get('news-dialog').openNow
 for(const q of ['?teste=1','',camp]){p=page(q);p.click('map-pan');assert.equal(p.scripts.length,0);assert.equal(p.w.dataLayer.length,1)}
 const u=new URL(p.w.smnmShareURL('a&b'));assert.equal(u.searchParams.get('event'),'a&b');assert.equal(u.searchParams.get('utm_source'),'smnm');assert.equal(u.searchParams.has('teste'),false);assert.equal(page('?teste=0').scripts.length,1);
 console.log('PASS tab isolation, exit, sharing',u.href);
+
+localStorage=storage();sessionStorage=storage();
+const shared=new URL(page('?teste=1').w.smnmShareURL('usgs-live-record'));
+assert.equal(shared.searchParams.has('teste'),false);
+assert.equal(shared.searchParams.get('utm_campaign'),'evento');
+sessionStorage=storage();
+p=page(shared.search);assert.equal(p.scripts.length,0);
+p.get('analytics-accept').onclick();assert.equal(p.w.location.search,shared.search);
+assert.equal(p.w.dataLayer.find(x=>x[0]==='config')[2].page_location,shared.href);
+p=page(shared.search);assert.equal(p.scripts.length,1);
+assert.equal(p.w.dataLayer.find(x=>x[0]==='config')[2].page_location,shared.href);
+console.log('PASS shared event attribution before and after consent');
