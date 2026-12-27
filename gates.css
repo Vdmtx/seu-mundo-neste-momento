@@ -68,7 +68,8 @@ body[data-experience="advanced"] #world-lead-section{display:none}
  .home-compact button{max-width:none}
  .topbar .language-control span{display:none}
  .topbar .theme-button{font-size:0}
- .topbar .theme-button:before{content:'◐';font-size:16px}
+ .topbar .theme-button:before{content:'☾';font-size:16px}
+ html[data-theme='light'] .topbar .theme-button:before{content:'☼'}
 }
 
 .wx-context{margin:8px 14px;padding:8px;border:1px solid var(--line2);background:var(--panel2);display:grid;gap:5px;font-size:12px}
@@ -84,3 +85,11 @@ body[data-experience="advanced"] #world-lead-section{display:none}
 .source-row.old-records small{color:var(--muted);line-height:1.4}
 .source-row small{overflow-wrap:anywhere}
 #qa-exit{display:block;position:static;margin:10px auto;min-height:44px;max-width:calc(100% - 24px);white-space:normal;overflow-wrap:anywhere}
+
+/* Distinguish the age of an open EONET record from catalogue availability. */
+.source-row .source-record-age{display:block;width:fit-content;max-width:100%;margin-top:4px;padding:3px 5px;border:1px solid var(--line2);border-radius:4px;color:var(--text);font-weight:700;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:620px){
+ .topbar .theme-button{font-size:0}
+ .topbar .theme-button:before{content:'☾';font-size:16px}
+ html[data-theme='light'] .topbar .theme-button:before{content:'☼'}
+}

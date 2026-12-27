@@ -65,11 +65,15 @@ try{
   assert.equal(await page.locator('#qa-exit').evaluate(el=>getComputedStyle(el).position),'static');
   assert.ok((await page.locator('#qa-exit').boundingBox()).y>viewport.height);
   assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'true');
-  assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
+  assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO · ATIVO');
+  assert.equal(await page.locator('#theme-button').getAttribute('aria-label'),'MODO ESCURO');
   await page.locator('#theme-button').click();assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
-  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
-  await page.locator('#language-select').selectOption('en');assert.equal(await page.locator('#theme-button').innerText(),'DARK MODE');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
-  await page.locator('#language-select').selectOption('pt-BR');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO · INATIVO');
+  await page.locator('#language-select').selectOption('en');assert.equal(await page.locator('#theme-button').innerText(),'DARK MODE · OFF');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'false');
+  await page.locator('#language-select').selectOption('es');assert.equal(await page.locator('#theme-button').innerText(),'MODO OSCURO · INACTIVO');
+  await page.locator('#theme-button').click();assert.equal(await page.locator('#theme-button').innerText(),'MODO OSCURO · ACTIVO');assert.equal(await page.locator('#theme-button').getAttribute('aria-pressed'),'true');
+  await page.locator('#theme-button').click();
+  await page.locator('#language-select').selectOption('pt-BR');assert.equal(await page.locator('#theme-button').innerText(),'MODO ESCURO · INATIVO');
   assert.ok(await page.locator('.value-proposition').isVisible());assert.equal(await page.locator('#temperature-status').textContent().then(x=>x.includes('DESATIVADA')),false);
   assert.equal(await page.locator('body').getAttribute('data-experience'),'citizen');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal page overflow');
@@ -107,6 +111,17 @@ try{
   // Leaflet at zoom 5 rounds the displayed centre to CSS pixels (~4.9 km/pixel at the equator).
   assert.ok(restoredMap.distance<10000,JSON.stringify(restoredMap));
   await page.waitForFunction(()=>state.events.some(e=>e.id==='usgs-usqa123'));
+  // Simulate a different passive highlight on refresh, without a user map-selection action.
+  const passive=await page.evaluate(()=>{
+   const before={center:map.getCenter(),zoom:map.getZoom(),value:document.querySelector('#coordinate-value').textContent};
+   const first=state.events[0],other={...first,id:'usgs-qa-refresh',title:'New distant QA highlight',lat:40,lon:140,timestamp:new Date().toISOString()};
+   const original=[...state.events];state.selected=null;state.events.unshift(other);renderAll();
+   window.dispatchEvent(new Event('smnm-world'));
+   const after={center:map.getCenter(),zoom:map.getZoom(),value:document.querySelector('#coordinate-value').textContent,spot:document.querySelector('#spot-coordinates').textContent};
+   state.events=original;renderAll();return {before,after};
+  });
+  assert.equal(passive.after.value,passive.before.value);assert.equal(passive.after.zoom,passive.before.zoom);assert.deepEqual(passive.after.center,passive.before.center);
+  assert.match(passive.after.spot,/40\.00, 140\.00/);assert.match(await page.locator('#coordinate-readout').textContent(),/Ponto selecionado/);
   await page.locator('#event-feed [data-id="usgs-usqa123"]').click();
   await page.waitForSelector('#event-dialog[open]');
   assert.match(await page.locator('#event-detail-location').textContent(),/Palu/);assert.match(await page.locator('#event-plain-what').textContent(),/Palu/);
@@ -166,6 +181,10 @@ try{
   assert.match(await oldSource.textContent(),/Consulta ao catálogo.*Registro mais recente.*sem registro cartografável novo/);
   assert.equal(await oldSource.evaluate(e=>e.classList.contains('stale')),false);
   assert.equal(await oldSource.evaluate(e=>e.classList.contains('ok')),true);
+  assert.match(await oldSource.locator('.source-record-age').innerText(),/Registro antigo · há 35 h/);
+  await page.evaluate(()=>{state.sources.get('eonet').checkedAt=new Date(Date.now()-refresh.world*3).toISOString();renderSources()});
+  assert.ok(await page.locator('#source-list .source-row.old-records.stale').count());
+  assert.match(await oldSource.locator('.source-record-age').innerText(),/Registro antigo/);
   earthquakeMode='event';nasaMode='down';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='partial');
   assert.equal(await page.locator('#visible-count').textContent(),'1');assert.match(await page.locator('#stage-event-status').innerText(),/Dados parciais/);
   earthquakeMode='empty';nasaMode='empty';await page.goto(base+query,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
@@ -176,6 +195,31 @@ try{
   assert.equal(net.some(h=>h.includes('googletagmanager')||h.includes('google-analytics')),false);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS',viewport.width+'px', 'first screen, exact search, saved home, distant event, real search indexes, basic/expert, air outage, pause, UTM, active/missing/invalid shared ID, visible share URL & fallback, theme/locale, QA nonoverlay, EONET older record, AQI context, loaded-empty versus outage, no analytics');
+  // Real isolated interaction test with QA disabled only on loopback; all analytics hosts are intercepted and aborted above.
+  // This verifies consent and queued event names without sending test traffic to GA4.
+  if(viewport.width===1440){
+   earthquakeMode='event';nasaMode='empty';snapshotDown=false;
+   await page.goto(base+'?teste=0',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
+   await page.locator('#analytics-reject').click();
+   await page.locator('#home-choose').click();await page.locator('#discover-query').fill('Palmas TO');await page.locator('#discover-form button').click();await page.waitForSelector('#discover-search-list button');await page.locator('#discover-search-list button').first().click();await page.locator('#discover-close').click();
+   assert.deepEqual(await page.evaluate(()=>dataLayer.filter(x=>x[0]==='event').map(x=>x[1])),[]);
+   assert.equal(net.some(h=>h.includes('googletagmanager')||h.includes('google-analytics')),false);
+   await page.evaluate(()=>localStorage.removeItem('analytics-consent'));
+   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
+   await page.locator('#analytics-accept').click();
+   assert.deepEqual(await page.evaluate(()=>dataLayer.filter(x=>x[0]==='event').map(x=>x[1])),[]);
+   await page.locator('#home-choose').click();await page.locator('#discover-query').fill('Rio de Janeiro RJ');await page.locator('#discover-form button').click();await page.waitForSelector('#discover-search-list button');await page.locator('#discover-search-list button').first().click();await page.locator('#discover-close').click();
+   await page.locator('#event-feed [data-id="usgs-usqa123"]').click();await page.waitForSelector('#event-dialog[open]');
+   await page.locator('#event-detail-link').evaluate(e=>e.addEventListener('click',ev=>ev.preventDefault(),{once:true}));await page.locator('#event-detail-link').click();
+   await page.evaluate(()=>{window.__qaClipboardAllow=true});await page.locator('#event-copy-link').click();await page.locator('#event-share-button').click();
+   await page.evaluate(()=>{window.__qaClipboardAllow=false});await page.locator('#event-copy-link').click();
+   const events=await page.evaluate(()=>dataLayer.filter(x=>x[0]==='event').map(x=>Array.from(x)));
+   for(const [name,count] of [['smnm_city_selected',1],['smnm_event_source',1],['smnm_share_event',1],['smnm_share_copied',2]])assert.equal(events.filter(e=>e[1]===name).length,count,JSON.stringify(events));
+   assert.ok(events.every(e=>e.length===2),'no personal parameters');
+   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>state.worldPhase==='ready');
+   assert.equal(await page.evaluate(()=>dataLayer.filter(x=>x[0]==='event'&&x[1]==='smnm_city_selected').length),0);
+   console.log('PASS consent isolated locally: city/source/share click/copy success, failed copy not counted, no PII, no restore event');
+  }
   await context.close();
  }
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

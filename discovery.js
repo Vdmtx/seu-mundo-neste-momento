@@ -136,7 +136,9 @@ function refreshHomeWeather(){
 function chooseHomePlace(p,{persist=true,focus=false}={}){
  const chosen=SmnmDiscovery.savedPlace(p);if(!chosen)return false;
  discoveryReference=chosen;discoveryLocationSerial++;
- if(persist)try{localStorage.setItem(HOME_KEY,JSON.stringify(chosen));}catch{}
+ if(persist){try{localStorage.setItem(HOME_KEY,JSON.stringify(chosen));}catch{}
+  smnmTrack(chosen.kind==='region'?'place_selected':'city_selected');
+ }
  $('#wx-query').value=discoveryPlaceName(chosen);
  renderHomeNews(chosen);refreshHomeWeather();
  if(focus)focusCoordinate(chosen.lat,chosen.lon,1.5);
@@ -172,7 +174,7 @@ async function searchLocalPlaces(query,places,limit=12){
  const result=SmnmDiscovery.rankPlaces([...places,...remote],query,brazilStateCodes,limit);result.remoteUnavailable=remoteUnavailable;return result;
 }
 function discoveryPlaceAction(p){
- if(discoveryPlacePicker){if(chooseHomePlace(p)){discoveryPlacePicker=false;openDiscovery('near');}return;}
+ if(discoveryPlacePicker){if(chooseHomePlace(p,{focus:true})){discoveryPlacePicker=false;openDiscovery('near');}return;}
  closeDiscovery();
  if(p.kind==='country'){state.selectedRegion=null;$('#region-input').value=p.name;state.newsQuery={term:p.name,lat:null,lon:null,country:''};const matches=discoveryRows().filter(a=>(a.language===window.i18n.language||a.brState)&&SmnmDiscovery.score(p.name,[a.title,a.brState?'Brazil':''])>=60);renderNews(matches,p.name);$('#intel-form').scrollIntoView({block:'center'});return;}
  // A city/administrative centre is a reference, not a precise incident coordinate.

@@ -7,7 +7,7 @@ const ui=(tag,id,cls)=>{const n=el(tag,'',cls);if(id)n.id=id;return n};
 const bar=()=>ui('div','','daily-tools');
 function button(text,fn){const b=el('button',text);b.type='button';b.onclick=fn;return b}
 const track=smnmTrack;
-const features={'map-pan':'map_pan','map-expand':'map_expand','map-lite':'map_lite','world-lead':'headline','event-share-button':'share_event','news-preview-link':'news_source','event-detail-link':'event_source','discover-today':'today','discover-near':'nearby','discover-search':'search','discover-listen':'audio','citizen-mode':'citizen','advanced-mode':'advanced','camera-link':'cameras','iss-stage-button':'iss','regions-button':'regions','my-world-button':'favorites','view-button':'view_switch'};
+const features={'map-pan':'map_pan','map-expand':'map_expand','map-lite':'map_lite','world-lead':'headline','event-share-button':'share_event','news-preview-link':'news_source','event-detail-link':'event_source','spot-link':'event_source','shared-event-source':'event_source','discover-today':'today','discover-near':'nearby','discover-search':'search','discover-listen':'audio','citizen-mode':'citizen','advanced-mode':'advanced','camera-link':'cameras','iss-stage-button':'iss','regions-button':'regions','my-world-button':'favorites','view-button':'view_switch'};
 document.addEventListener('click',e=>{
  const id=e.target.closest('button,a')?.id;
  if(Object.hasOwn(features,id))track(features[id]);
@@ -249,9 +249,10 @@ window.smnmCard=(item,event)=>{
  });
  const link=event&&state.events.some(e=>e.id===item.id)?smnmShareURL(item.id):safeUrl(item.url);
  if(link!=='#')tools.append(button(tr('Compartilhar link','Share link','Compartir enlace'),async()=>{
+  track(event?'share_event':'share_news');
   try{
    if(navigator.share)await navigator.share({title:title(r),text:title(r),url:link});
-   else{await navigator.clipboard.writeText(link);feedback.textContent=tr('Link copiado','Link copied','Enlace copiado')}
+   else{await navigator.clipboard.writeText(link);track('share_copied');feedback.textContent=tr('Link copiado','Link copied','Enlace copiado')}
   }catch(e){if(e.name!=='AbortError')feedback.textContent=link}
  }));
  tools.append(share);
